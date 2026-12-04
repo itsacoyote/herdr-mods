@@ -14,25 +14,24 @@ exec python3 -I - "$@" <<'PY'
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, timezone
 
 TAIL_BYTES = 256 * 1024
-STATE_LIMIT = 1024 * 1024
+JSON_MAX_BYTES = 1024 * 1024
 HEAD_BYTES = 512 * 1024
 SENTENCE_MAX = 400
-PID_RE = re.compile(r"^[0-9]{1,10}$")
-SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-ISO_RE = re.compile(
-    r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$"
-)
+WAITING_MAX = 100
+MAX_ROLLOUTS = 50
+PID_RE = re.compile(r"[0-9]{1,10}")
+SESSION_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,128}")
 ETIME_RE = re.compile(r"^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$")
-DAY_DIR_RE = re.compile(r"^\d{1,4}$")
-ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
+DAY_DIR_RE = re.compile(r"\d{1,4}")
+ROLLOUT_RE = re.compile(r"rollout-.*\.jsonl")
 ANSI_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]")
-CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]")
 
 
 def usage():
@@ -41,33 +40,12 @@ def usage():
 
 
 def emit(obj):
-    sys.stdout.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n")
+    sys.stdout.write(json.dumps(obj, ensure_ascii=True, separators=(",", ":")) + "\n")
     sys.exit(0)
 
 
 def fail(message):
     emit({"ok": False, "error": message})
-
-
-def iso_ms(value):
-    if not isinstance(value, str):
-        return None
-    m = ISO_RE.match(value.strip())
-    if not m:
-        return None
-    try:
-        parts = [int(m.group(i)) for i in range(1, 7)]
-        micro = int(((m.group(7) or "") + "000000")[:6])
-        tz = m.group(8)
-        if tz in (None, "Z"):
-            zone = timezone.utc
-        else:
-            sign = 1 if tz[0] == "+" else -1
-            digits = tz[1:].replace(":", "")
-            zone = timezone(sign * timedelta(hours=int(digits[:2]), minutes=int(digits[2:4])))
-        return int(datetime(*parts, micro, zone).timestamp() * 1000)
-    except Exception:
-        return None
 
 
 def text(value):
@@ -85,12 +63,42 @@ def clean(value, limit):
     return value[:limit] if value else None
 
 
-def jload(path, limit=STATE_LIMIT):
+def read_regular(path, tail=None, head=None):
+    """O_NONBLOCK keeps a FIFO from blocking the open; the S_ISREG check then rejects it."""
+    if path.endswith(".key"):
+        return None
     try:
-        if os.path.getsize(path) > limit:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
             return None
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            return json.load(f)
+        limit = head or info.st_size
+        if tail:
+            # One extra byte tells the caller the read starts mid-file.
+            limit = min(info.st_size, tail + 1)
+            os.lseek(fd, info.st_size - limit, os.SEEK_SET)
+        data = b""
+        while len(data) < limit:
+            chunk = os.read(fd, limit - len(data))
+            if not chunk:
+                break
+            data += chunk
+        return data
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def jload(path):
+    data = read_regular(path, head=JSON_MAX_BYTES + 1)
+    if data is None or len(data) > JSON_MAX_BYTES:
+        return None
+    try:
+        return json.loads(data.decode("utf-8", "replace"))
     except Exception:
         return None
 
@@ -100,28 +108,11 @@ def project_slug(cwd):
 
 
 def read_tail(path):
-    """Last TAIL_BYTES of a regular file opened without following a final symlink."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    except OSError:
+    data = read_regular(path, tail=TAIL_BYTES)
+    if data is None:
         return []
-    try:
-        size = os.fstat(fd).st_size
-        offset = max(0, size - TAIL_BYTES)
-        if offset:
-            os.lseek(fd, offset, os.SEEK_SET)
-        data = b""
-        while len(data) < TAIL_BYTES:
-            chunk = os.read(fd, TAIL_BYTES - len(data))
-            if not chunk:
-                break
-            data += chunk
-    except OSError:
-        return []
-    finally:
-        os.close(fd)
     lines = data.decode("utf-8", "replace").split("\n")
-    return lines[1:] if offset > 0 else lines
+    return lines[1:] if len(data) > TAIL_BYTES else lines
 
 
 def json_records(lines):
@@ -179,15 +170,15 @@ def last_sentence(raw):
 def transcript_sentence(path):
     texts = []
     for record in json_records(read_tail(path)):
-        if record.get("type") != "assistant":
-            continue
         message = record.get("message")
-        blocks = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(blocks, list):
+        if not isinstance(message, dict):
             continue
-        for block in blocks:
-            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
-                texts.append(block["text"])
+        if record.get("type") == "user" and isinstance(message.get("content"), str):
+            texts = []
+        elif record.get("type") == "assistant" and isinstance(message.get("content"), list):
+            for block in message["content"]:
+                if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                    texts.append(block["text"])
     for raw in reversed(texts):
         if strip_fences(raw).strip():
             return last_sentence(raw)
@@ -195,10 +186,7 @@ def transcript_sentence(path):
 
 
 def transcript_path(root, cwd, session_id):
-    """<root>/projects/<slug>/<id>.jsonl; its directory must resolve under <root>/projects.
-
-    The file itself is not resolved here: read_tail refuses to follow it if it is a symlink.
-    """
+    """The file is deliberately not resolved: read_regular refuses symlinks."""
     projects = os.path.realpath(os.path.join(root, "projects"))
     directory = os.path.realpath(os.path.join(projects, project_slug(cwd)))
     if os.path.commonpath([projects, directory]) != projects:
@@ -207,21 +195,19 @@ def transcript_path(root, cwd, session_id):
 
 
 def scan_claude(pid):
-    root = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"))
+    root = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
     record = jload(os.path.join(root, "sessions", pid + ".json"))
     if not isinstance(record, dict):
-        fail("no session record")
+        return fail("no session record")
     if record.get("entrypoint") != "cli" or (record.get("spare") is True and record.get("status") == "idle"):
-        fail("not a cli session")
+        return fail("not a cli session")
     session_id = text(record.get("sessionId"))
-    if not session_id or not SESSION_ID_RE.match(session_id):
-        fail("invalid session id")
+    if not session_id or not SESSION_ID_RE.fullmatch(session_id):
+        return fail("invalid session id")
     cwd = record.get("cwd") if isinstance(record.get("cwd"), str) else None
-    sentence = None
     path = transcript_path(root, cwd, session_id) if cwd else None
-    if path:
-        sentence = transcript_sentence(path)
-    emit({"ok": True, "waitingFor": clean(record.get("waitingFor"), 100), "lastSentence": clean(sentence, SENTENCE_MAX)})
+    sentence = transcript_sentence(path) if path else None
+    emit({"ok": True, "waitingFor": clean(record.get("waitingFor"), WAITING_MAX), "lastSentence": clean(sentence, SENTENCE_MAX)})
 
 
 def elapsed_ms(value):
@@ -250,7 +236,7 @@ def codex_day_dirs():
 
     def numbered(path):
         try:
-            return [name for name in os.listdir(path) if DAY_DIR_RE.match(name)]
+            return [name for name in os.listdir(path) if DAY_DIR_RE.fullmatch(name) and not os.path.islink(os.path.join(path, name))]
         except Exception:
             return []
 
@@ -273,26 +259,25 @@ def codex_rollout_paths(started_at):
         except Exception:
             continue
         for name in names:
-            if not ROLLOUT_RE.match(name):
+            if not ROLLOUT_RE.fullmatch(name):
                 continue
             path = os.path.join(directory, name)
             try:
-                mtime = int(os.stat(path).st_mtime * 1000)
+                info = os.lstat(path)
             except Exception:
                 continue
-            if started_at - 5000 <= mtime:
+            mtime = int(info.st_mtime * 1000)
+            if stat.S_ISREG(info.st_mode) and started_at - 5000 <= mtime:
                 candidates.append((mtime, path))
     candidates.sort(key=lambda item: item[0], reverse=True)
-    return [path for _, path in candidates]
+    return [path for _, path in candidates[:MAX_ROLLOUTS]]
 
 
 def codex_meta_cwd(path):
-    try:
-        with open(path, "rb") as f:
-            head = f.read(HEAD_BYTES).decode("utf-8", "replace").split("\n")
-    except Exception:
+    data = read_regular(path, head=HEAD_BYTES)
+    if data is None:
         return None
-    for record in json_records(head):
+    for record in json_records(data.decode("utf-8", "replace").split("\n")):
         if record.get("type") == "session_meta":
             payload = record.get("payload") if isinstance(record.get("payload"), dict) else {}
             return text(payload.get("cwd"))
@@ -303,20 +288,19 @@ def codex_sentence(path):
     answer = None
     for record in json_records(read_tail(path)):
         payload = record.get("payload") if isinstance(record.get("payload"), dict) else {}
-        if record.get("type") == "event_msg" and payload.get("type") == "task_complete":
-            message = text(payload.get("last_agent_message"))
-            error = payload.get("error")
-            if message:
-                answer = message
-            elif isinstance(error, dict) and text(error.get("message")):
-                answer = "Error: " + text(error.get("message"))
+        if record.get("type") != "event_msg":
+            continue
+        if payload.get("type") == "task_started":
+            answer = None
+        elif payload.get("type") == "task_complete":
+            answer = text(payload.get("last_agent_message"))
     return last_sentence(answer) if answer else None
 
 
 def scan_codex(pid, cwd):
     started_at = started_at_ms(pid)
     if started_at is None:
-        fail("process not found")
+        return fail("process not found")
     wanted = os.path.normpath(cwd)
     sentence = None
     for path in codex_rollout_paths(started_at):
@@ -329,13 +313,16 @@ def scan_codex(pid, cwd):
 
 def main(argv):
     kind = argv[0] if argv else None
-    if kind == "claude" and len(argv) == 2 and PID_RE.match(argv[1]):
+    if kind == "claude" and len(argv) == 2 and PID_RE.fullmatch(argv[1]):
         scan_claude(argv[1])
-    elif kind == "codex" and len(argv) == 3 and PID_RE.match(argv[1]) and argv[2] and "\x00" not in argv[2]:
+    elif kind == "codex" and len(argv) == 3 and PID_RE.fullmatch(argv[1]) and argv[2]:
         scan_codex(argv[1], argv[2])
     else:
         usage()
 
 
-main(sys.argv[1:])
+try:
+    main(sys.argv[1:])
+except Exception:
+    fail("internal error")
 PY
