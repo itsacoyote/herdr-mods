@@ -54,11 +54,11 @@ const SAY_INK = { text: "#3B2E2A", idle: "#3B2E2A8C", needs: "#B5402F", approve:
 
 const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u2600-\u27bf\u{1f000}-\u{1faff}]/u;
 const BROAD = /[A-Z0-9mwMW@%&#]/;
-/** How wide a character is in em, an upper bound for Nunito: a full em for Hangul, other wide
+/** How wide a character is in em, an upper bound for Nunito: a full em for CJK characters, other wide
  *  characters and emoji, 0.72 em for capitals, digits and the broad letters, 0.62 em for the rest. */
 export function sayEm(ch) { return WIDE.test(ch) ? 1 : BROAD.test(ch) ? 0.72 : 0.62; }
 
-/** One line of a bubble: at most `limit` em wide (so ten Hangul syllables or about sixteen Latin
+/** One line of a bubble: at most `limit` em wide (so ten CJK characters or about sixteen Latin
  *  letters), cut at the last space in that window so a word is never split when there is a space to
  *  break on, and marked with an ellipsis. */
 export function sayText(text, limit = 16) {
@@ -190,7 +190,7 @@ export function officeState(item) {
 export function spaceOf(item, agentList) {
   const agent = item.terminal ? agentList.find((a) => a.address === item.terminal) : null;
   if (agent) return { key: `space:${agent.space}`, label: agent.space_name };
-  const name = item.spot?.repo || String(item.raw?.cwd ?? "").replace(/\/+$/, "").split("/").pop() || "elsewhere";
+  const name = String(item.raw?.cwd ?? "").replace(/\/+$/, "").split("/").pop() || "elsewhere";
   return { key: `dir:${name}`, label: name };
 }
 
@@ -234,7 +234,6 @@ export const MINI = { band: 34, chipTop: 5, chipH: 24, reserve: 6, right: 6 };
 // hover lines: a state dot, the state's word, how many.
 const BAND_CHIPS = [
   { id: "o-overview", w: 100, drop: 3 },
-  { id: "o-read", w: 96, drop: 1 },
   { id: "o-search", w: 112, drop: 2 },
   { id: "o-working", w: 104, drop: 4 },
   { id: "o-needs", w: 118, drop: 6 },
@@ -245,13 +244,13 @@ const BAND_CHIPS = [
 const SEARCH_QUERY_DROP = 7;
 
 /** The band's chips for a W px wide view: [{id, x, y, w, h}], right-aligned, widest set that fits in
- *  the room the row leaves. parts: { pages (pages to read), focus (someone is framed), query, mini }
- *  (no pages, no read chip; Overview only while someone is framed),
+ *  the room the row leaves. parts: { focus (someone is framed), query, mini }
+ *  (Overview only while someone is framed),
  *  and reserve, right, top, h, which default to the full office's band. */
 export function bandChips(W, parts = {}) {
   const mini = Boolean(parts.mini);
   let list = BAND_CHIPS
-    .filter((c) => (c.id !== "o-read" || parts.pages > 0) && (c.id !== "o-overview" || parts.focus));
+    .filter((c) => c.id !== "o-overview" || parts.focus);
   const reserve = parts.reserve ?? TABS_RESERVE;
   const right = parts.right ?? BAND_RIGHT;
   const top = parts.top ?? CHIP_TOP, h = parts.h ?? CHIP_H;
@@ -287,18 +286,16 @@ function bandChip(t, c, label, opts = {}) {
 
 function band(view, t, M, W, counts, focus, opts = {}) {
   const parts = view.bandParts?.() ?? {};
-  const pages = parts.pageCount ?? 0;
   const needs = counts.needs + counts.approve;
   const mini = Boolean(opts.mini);
   const spec = {
     "o-overview": () => ["← Overview", { tip: "Back to the whole office (Esc)", click: (cx) => { view.camFocus = false; cx.notify(); } }],
-    "o-read": () => [`${pages} to read`, { tip: `${pages} ${pages === 1 ? "page" : "pages"} to read: open the oldest (Tab)`, click: (cx) => view.openPages?.(cx) }],
     "o-search": () => [parts.query || "⌕ Search", { muted: !parts.query, ring: parts.searching, tip: "Search people: type while the office has the keyboard · ? lists every key", click: (cx) => view.focusSearch?.(cx) }],
     "o-working": () => [`${STATE_WORD.working} ${counts.working}`, { dot: STATE_HEX.working, tip: `${counts.working} at their desks, working` }],
     "o-needs": () => [`${STATE_WORD.needs} ${needs}`, { dot: STATE_HEX.needs, tip: `${needs} waiting for you: go to who waited longest (Space)`, click: (cx) => view.officeJump("reply", cx) }],
     "o-done": () => [`${STATE_WORD.done} ${counts.done}`, { dot: STATE_HEX.done, tip: `${counts.done} finished: go to them, oldest first (⇧Space)`, click: (cx) => view.officeJump("done", cx) }],
   };
-  return bandChips(W, { pages, focus: Boolean(focus), query: parts.query, mini, reserve: M.reserve, right: M.right, top: M.chipTop, h: M.chipH })
+  return bandChips(W, { focus: Boolean(focus), query: parts.query, mini, reserve: M.reserve, right: M.right, top: M.chipTop, h: M.chipH })
     .map((c) => bandChip(t, c, ...spec[c.id]()));
 }
 
@@ -385,7 +382,6 @@ export function officeView(view, items, now, { mini = false } = {}) {
       .child(looks[0]).child(looks[1])
       .cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); view.openLinks(`card-${s.id}`, cx); })
       .on_click((_e, cx) => view.clickPerson(s.item, cx))
       .on_hover((on, cx) => hoverPerson(view, s.id, on, cx))
       .tooltip(personTip(s.item, input.spaces.find((sp) => sp.key === s.space)?.label, s.state));
@@ -568,8 +564,6 @@ function memo(view, t, s, focus, sx, sy, W, H, now, bandTop = BAND) {
   if (left + w > W - 10) left = Math.max(10, sx(focus.head[0]) - 46 - w);
   top = Math.min(top, Math.max(bandTop, H - 150));
   const message = item.answer || item.message || item.topic || "";
-  const steps = view.expanded?.has(item.sessionId) && item.steps?.length ? view.visibleSteps(item) : [];
-  const glyph = { done: ["✓", STATE_HEX.done], blocked: ["!", STATE_HEX.needs], now: ["•", STATE_HEX.working], side: ["•", STATE_HEX.working] };
   return div().id("o-memo").absolute().left(left).top(top).w(w).p(12).flex().flex_col().gap(6).rounded(12)
     .bg(t.memo).border(1).border_color(t.line).shadow_md()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -581,18 +575,8 @@ function memo(view, t, s, focus, sx, sy, W, H, now, bandTop = BAND) {
     .child(div().text_size(14).font_family(FONT).font_weight(800).text_color(t.chipText).line_height("19px").max_h(38).overflow_hidden().child(item.title))
     .when(Boolean(message) && message !== item.title, (el) => el.child(div().text_size(12).font_family(FONT).font_semibold()
       .text_color(t.chipMuted).line_height("16px").max_h(48).overflow_hidden().child(message)))
-    .children(steps.map((step, n) => {
-      const [g, c] = glyph[step.state] ?? ["○", t.chipMuted];
-      return div().id(`o-step-${n}`).flex().items_center().gap(6).min_w(0)
-        .child(div().w(12).flex_none().text_size(11).font_family(FONT).font_weight(900).text_color(c).child(g))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT).font_semibold()
-          .text_color(step.state === "done" ? t.chipMuted : t.chipText).child(step.label));
-    }))
-    .when(!steps.length && item.steps?.length > 0, (el) => el.child(div().text_size(11).font_family(FONT).font_semibold()
-      .text_color(t.chipMuted).child(`${item.steps.length} steps · ↓ to show`)))
     .child(div().flex().gap(10).pt(2)
       .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("↩ open"))
-      .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("⌘↩ links"))
       .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("⌫ done")));
 }
 

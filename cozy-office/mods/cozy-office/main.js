@@ -2,23 +2,21 @@
 // (Needs you, Working, Done) and scrolled sideways. The data, grouping, sort, keys and
 // opening are Pulse's (scan.sh every 3 s); Herdr agents Pulse doesn't list (other programs)
 // join the same groups. The office copy draws the scene with the old head row's chips (space,
-// branch, pages, search, PiP) in its top band. props().role "strip" is the button in the 30 px
+// branch, search, PiP) in its top band. props().role "strip" is the button in the 30 px
 // tab strip PiP leaves; props().role "pip" is the window overlay the office and the strip open
 // while PiP is on (pip.js): it stays where it was put and closes itself when PiP goes off.
 
 import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
-import { typeJamo, eraseJamo } from "./hangul.js";
 import { demoModel, demoFocus } from "./demo.js";
-import { JIRA_BROWSE, SLACK_ARCHIVES, KEY_RE, KNOWN_REPOS, THREAD_LABEL, TOPIC_TAILS } from "./site.js";
 import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
   showPlace, anchoredResize, halfOf,
   originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowLive, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { exec, run, appHome, settings, readTextFile, writeTextFile, terminals, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout } from "herdr";
+import { exec, run, appHome, settings, terminals, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout } from "herdr";
 
 const INK_TONES = {
   light: {
@@ -32,9 +30,8 @@ const INK_TONES = {
     blue: "#8FB0D8", chipBg: "#383449",
   },
 };
-// Every INK lookup reads the theme shown now, so the strip button, links menu and legend follow light and dark.
+// Every INK lookup reads the theme shown now, so the strip button and legend follow light and dark.
 const INK = new Proxy({}, { get: (_target, key) => INK_TONES[appearance()][key] });
-const FLASH_KEY = "cozy-office.flash";
 // cozy-office.<command> names the PiP answers (keys.json can bind them); the arrows are also ⌥ + arrow.
 const PIP_COMMANDS = {
   pip_left: ["move", "left"], pip_right: ["move", "right"], pip_up: ["move", "up"], pip_down: ["move", "down"],
@@ -50,7 +47,6 @@ const GRIP_QUIET_MS = 1500;
 export const LOOK_COMMANDS = new Set(["zoom_in", "zoom_out", "zoom_reset", "pan_left", "pan_right", "pan_up", "pan_down"]);
 export const NOTICE_KEY = "cozy-office.notice";
 export const NOTICE_ACT_KEY = "cozy-office.notice-act";
-export const NO_PAGE_FLASH = "No page can open yet — try again after the scan";
 // Band, chip ink and dot per lane.
 const TONE = {
   needs: { band: "#fbe4de", ink: "#a84a40", dot: "#e07a6f", label: "Needs you" },
@@ -58,7 +54,6 @@ const TONE = {
   working: { band: "#eef3fa", ink: "#3a68a6", dot: "#6f9fd8", label: "Working" },
   done: { band: "#e3f0e4", ink: "#41744c", dot: "#7fb88a", label: "Done" },
 };
-const SEG = { done: "#7fb88a", now: "#6f9fd8", side: "#6f9fd8", blocked: "#e07a6f", left: "#ebe3d6" };
 const GROUP_COLOR = { attention: TONE.needs.dot, working: TONE.working.dot, done: TONE.done.dot };
 const GROUP_TITLE = { attention: "Needs you", working: "Working", done: "Done" };
 const FONT = "Nunito";
@@ -68,7 +63,6 @@ const POLL_MS = 3000;
 const FOCUS_WATCH_MS = 100;
 const STALL_MS = 10 * 60 * 1000;
 const SNOOZE_MS = 10 * 60 * 1000;
-const STALE_MS = 30 * 60 * 1000;
 const MAX_DONE = 5;
 const SEEN_KEY = "pulse.seen";
 const VIEWED_KEY = "pulse.viewed";
@@ -79,48 +73,40 @@ const strings = (list) => (Array.isArray(list) ? list.filter((key) => typeof key
 const UNDO_MS = 6000;
 const NONE = "\u0000none";
 const SHARED_KEY = "cozy-office";
-const BADGES = { "herdr-app": "herdr", herdr: "herdr", tmux: "tmux", orca: "orca" };
+const BADGES = { "herdr-app": "herdr", herdr: "herdr" };
 const FACES = 24;
 // The cards block's height at scale 1. geometry(k) gives every length and text size in the
 // strip at another height; the block measures itself and scales to it.
 export const BASE_BLOCK_H = 276;
 export const BLOCK_H_MIN = 240, BLOCK_H_MAX = 420;
-const STEP_ROWS = Math.floor((252 - 24 - 20) / 22);
 const STRIP_ID = "cc-strip";
 // Hairlines land on the half-pixel grid; a 1 px border stays 1.
 const half = (value) => Math.round(value * 2) / 2;
 
 export function geometry(k = 1) {
   const s = (value) => half(value * k);
-  const CARD_W = s(240), CARD_H = s(252), STEPS_W = s(240), MORE_W = s(120);
+  const CARD_W = s(240), CARD_H = s(252), MORE_W = s(120);
   const BAND_H = s(82), CHAR_SIZE = s(62), CHAR_TOP = s(18), CHAR_LEFT = s(154);
   const PAD_X = s(20), GROUP_GAP = s(24), CARD_GAP = s(12), LANE_W = s(22);
   const STRIP_TOP_PAD = s(12), STRIP_BOTTOM_PAD = s(12), LEGEND_H = s(24);
   const BODY_PAD = s(12);
   const STRIP_H = half(CARD_H + STRIP_BOTTOM_PAD);
   return {
-    k, CARD_W, CARD_H, STEPS_W, MORE_W, BAND_H, CHAR_SIZE, CHAR_TOP, CHAR_LEFT,
-    STEP_ROWS, PAD_X, GROUP_GAP, CARD_GAP, LANE_W,
+    k, CARD_W, CARD_H, MORE_W, BAND_H, CHAR_SIZE, CHAR_TOP, CHAR_LEFT,
+    PAD_X, GROUP_GAP, CARD_GAP, LANE_W,
     STRIP_TOP_PAD, STRIP_BOTTOM_PAD, LEGEND_H, STRIP_H,
     STRIP_BLOCK_H: half(STRIP_TOP_PAD + STRIP_H),
     BODY_H: s(142), TOPIC_LINE: s(18), MSG_LINE: s(17), FOOT_H: s(14), TRAY_H: s(22),
     TEXT_W: half(CARD_W - 4 - 2 * BODY_PAD),
     BAND_PAD: s(6), BAND_RADIUS: s(12),
     BUBBLE_PAD: s(8), BUBBLE_H: s(22), BUBBLE_RADIUS: s(11), BUBBLE_TAIL: s(3),
-    TAG_LEFT: s(12), TAG_BOTTOM: s(8), TAG_GAP: s(2), TAG_HEAD_LINE: s(16), TAG_SUB_LINE: s(14),
-    PROGRESS_H: s(14), PROGRESS_GAP: s(8), BAR_H: s(5), BAR_GAP: s(3), BAR_RADIUS: s(3), PROGRESS_MB: s(4),
-    TAG_H: s(22), TAG_MAX_W: s(110), TAG_PAD: s(8), TAG_RADIUS: s(11), TAG_CHIP_GAP: s(5), TAG_ICON: s(11),
-    STEP_H: s(20), STEP_GAP: s(6), STEP_GLYPH_W: s(14), SPINNER: s(9), STEP_TRAIL_W: s(72),
-    STEPS_PAD: s(12), STEPS_GAP: s(2), STEPS_HEAD_H: s(20), STEPS_HEAD_GAP: s(8),
     CARD_RADIUS: s(16), BODY_PT: s(9), BODY_PAD, BODY_PB: s(9), MSG_MT: s(5), MSG_SPINNER_MR: s(6),
     TRAY_MB: s(4), TRAY_GAP: s(4), CHIP_H: s(18), CHIP_PAD: s(6), CHIP_RADIUS: s(6), FOOT_GAP: s(8),
     DOT: s(8), MORE_GAP: s(4),
     LEGEND_PAD: s(20), LEGEND_GAP: s(14), LEGEND_ITEM_GAP: s(5),
     KEYCAP_H: s(18), KEYCAP_PAD: s(4), KEYCAP_RADIUS: s(5),
     TEXT: {
-      base: s(13), persona: s(11), tagHead: s(13), tagSub: s(11),
-      progress: s(11), page: s(11), stepGlyph: s(11), stepLabel: s(12), stepTrail: s(11),
-      stepsHead: s(11), stepsCount: s(11),
+      base: s(13), persona: s(11),
       topic: s(13), message: s(12), chip: s(10), badge: s(10), foot: s(11),
       groupCount: s(12), moreCount: s(18), moreLabel: s(11),
       empty: s(13), legend: s(11), keycap: s(10),
@@ -159,23 +145,6 @@ function readViewport() {
 function sameViewport(a, b) {
   if (!a || !b) return !a && !b;
   return a.width === b.width && a.height === b.height;
-}
-
-// cmd +/-/0 in this layout change the terminals' text size in settings.json, never the zoom,
-// so the strip keeps its size. Herdr's own stepper clamps to the same 8..32.
-export const TERM_FONT = 14, TERM_FONT_MIN = 8, TERM_FONT_MAX = 32;
-export function nextSettings(person, command, shown = TERM_FONT) {
-  const next = { ...person };
-  if (command === "font_reset") {
-    delete next.font_size;
-    next.zoom = 1;
-    return next;
-  }
-  const d = command === "font_in" ? 1 : command === "font_out" ? -1 : 0;
-  if (!d) return null;
-  const now = Number(next.font_size ?? shown) || TERM_FONT;
-  next.font_size = Math.max(TERM_FONT_MIN, Math.min(TERM_FONT_MAX, Math.round(now) + d));
-  return next;
 }
 
 export const STRIP_H = geometry(1).STRIP_H;
@@ -414,82 +383,11 @@ export function wrapLines(text, size, width, lines, firstIndent = 0) {
   return kept;
 }
 
-// Where a session runs, ticket key first: `app-api-ABC-12` is ABC-12 / api / app. The card
-// footer and the rail (through setShared) both use `label`.
-export function placeOf(cwd, thread = null) {
-  if (thread) return { key: null, rest: null, repo: null, label: THREAD_LABEL, slack: true };
-  const parts = String(cwd ?? "").split("/").filter(Boolean);
-  if (!parts.length) return { key: null, rest: null, repo: null, label: null, slack: false };
-  let repo = null;
-  let leaf = parts.at(-1);
-  const workspaces = parts.indexOf("workspaces");
-  const worktrees = parts.lastIndexOf("worktrees");
-  if (workspaces >= 0 && parts[workspaces + 2]) {
-    repo = parts[workspaces + 1];
-    leaf = parts[workspaces + 2];
-  } else if (worktrees >= 2 && parts[worktrees - 1] === ".claude" && parts[worktrees + 1]) {
-    repo = parts[worktrees - 2];
-    leaf = parts[worktrees + 1];
-  } else {
-    repo = KNOWN_REPOS.find((name) => leaf.startsWith(`${name}-`)) ?? null;
-  }
-  const match = leaf.match(KEY_RE);
-  if (!match) return { key: null, rest: null, repo, label: leaf, slack: false };
-  let rest = leaf.replace(match[1], " ");
-  if (repo && rest.startsWith(`${repo}-`)) rest = rest.slice(repo.length + 1);
-  rest = rest.split(/[\s-]+/).filter(Boolean).join("-")
-    .replace(/(^|-)rd-\d{8}-\d{6}(?=-|$)/, "").replace(/(^|-)(?=[0-9a-f]*[a-f])[0-9a-f]{6}(?=-|$)/, "")
-    .replace(/^-+|-+$/g, "") || null;
-  return { key: match[1].toUpperCase(), rest, repo, label: [rest, repo].filter(Boolean).join(" · ") || match[1].toUpperCase(), slack: false };
-}
-
-// A Slack-thread bot session's folder is named <channel>-<thread seconds>_<fraction>.
-export function slackThreadOf(cwd) {
-  const match = String(cwd ?? "").split("/").pop().match(/^([A-Z0-9]+)-(\d+)_(\d+)$/);
-  return match ? { channel: match[1], ts: `${match[2]}.${match[3]}` } : null;
-}
-
-export const LINKS_W = 264;
-// The links popup's height: 6 px padding, a 50 px head, 30 px rows, then a separator and "Copy all".
-// The checklist row leads the links and brings its own separator when links follow it.
-export function linksMenuHeight(count, checklist = false, stop = false) {
-  return 6 + 50 + (stop ? 30 + 9 : 0) + (checklist ? 30 + (count ? 9 : 0) : 0) + (count ? count * 30 + 9 + 30 : 30) + 6;
-}
-
-// The deadhd plugin's Enable button sends one of these (register.tsx): while a turn runs the prompt is
-// queued and tells the skill to leave the checklist off when that work leaves nothing to do.
-export const CHECKLIST_PROMPT = "deadhd 스킬로 이 세션의 체크리스트를 띄워 줘.";
-export const CHECKLIST_QUEUED_PROMPT = "deadhd 스킬로 이 세션의 체크리스트를 띄워 줘. 이 요청은 앞 작업이 도는 동안 켜기 버튼으로 예약됐어. 그 작업이 끝나 남은 일이 없으면 켜지 말고 한 줄로만 알려 줘.";
-
-// A card's links in the order its menu lists them: ticket, pull requests, Slack thread, pages. `hot` is
-// the menu's letter key for the first of each kind.
-export function linksOf(item) {
-  const links = [];
-  if (item.jiraKey && JIRA_BROWSE) links.push({ kind: "jira", label: "Jira ticket", meta: item.jiraKey, url: `${JIRA_BROWSE}${item.jiraKey}`, hot: "j" });
-  (item.prLinks ?? []).forEach((pr, i) => links.push({ kind: "pr", label: "Pull request", meta: pr.tag, url: pr.url, hot: i === 0 ? "p" : null }));
-  if (item.slack && SLACK_ARCHIVES) {
-    links.push({ kind: "slack", label: "Slack thread", meta: item.lane ? `${item.lane} lane` : null,
-      url: `${SLACK_ARCHIVES}${item.slack.channel}/p${item.slack.ts.replace(".", "")}`, hot: "s" });
-  }
-  (item.pages ?? []).filter((page) => page.openable).forEach((page, i) => links.push({ kind: "page", label: page.label || "Page", meta: null, url: page.url, hot: i === 0 ? "g" : null }));
-  return links.filter((link) => link.url);
-}
-
-// The rail's names for the terminals the cards know: { [address]: { key, rest, topic, slack } }.
-export function placesOf(items) {
-  const places = {};
-  for (const item of items) {
-    if (!item.terminal || !item.spot) continue;
-    places[item.terminal] = { key: item.spot.key, rest: item.spot.rest, topic: item.topic ?? null, slack: item.spot.slack };
-  }
-  return places;
-}
-
 // A session name someone chose (`claude -n`, `/rename`), not one a launcher generated: those end in
-// -MMdd-NN, and the Slack-thread bot's are mv-<thread seconds>.
+// -MMdd-NN.
 export function chosenTitle(name) {
   const text = clean(name);
-  if (!text || /-(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-\d{2}$/.test(text) || /^mv-\d+$/.test(text)) return null;
+  if (!text || /-(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-\d{2}$/.test(text)) return null;
   return text;
 }
 
@@ -508,43 +406,16 @@ export function filterGroups(groups, filter) {
   return groups.filter((group) => filter.includes(group.id));
 }
 
-// The tools role's parts: the branch chip only when the focused pane is on a branch, and the page count.
-export function toolsParts(state = {}, branch = "") {
-  const pages = Array.isArray(state.pages) ? state.pages : [];
-  return { branch: Boolean(branch), pageCount: pages.length + (state.unreadable ?? 0) };
-}
-
-// What a session is about, from scan.sh's identity: the handoff it started from, the Slack thread it
-// answers, a pasted brief's heading, else the first sentence of its first prompt.
-export function topicOf(identity, key = null, objective = null) {
-  if (!identity && !objective) return null;
-  identity ??= {};
-  const first = (value) => String(value).split(/(?<=[.?!])\s/)[0];
-  let topic = objective ?? identity.handoff ?? (identity.thread?.topic ? first(identity.thread.topic) : null) ?? identity.paste ?? null;
-  if (!topic && identity.firstPrompt) {
-    topic = first(String(identity.firstPrompt).replace(/https?:\/\/\S+/g, " ").replace(/\[Image #\d+\]/g, " ").replace(/`/g, "")
-      .replace(/(?:~|\/)[\w.-]*(?:\/[\w.-]+){2,}/g, " ").replace(/^\s*\/[\w-]+\s+/, "")
-      .split(/\s+/).join(" ").trim().replace(/^(이거|지금|여기|내가|방금|아까)\s+/, ""));
-  }
-  if (!topic) return null;
-  for (const tail of TOPIC_TAILS) topic = topic.replace(tail, "");
-  topic = topic.replace(/<@[A-Z0-9]+>/g, "")
-    .replace(/\s*(실행|본)?\s*핸드오프\s*$/, "").replace(/\s*\([^)]*(?:\d{4}-\d\d-\d\d|ts \d)[^)]*\)/g, "");
-  topic = clean(topic);
-  if (topic && key && topic.toUpperCase().startsWith(key)) topic = clean(topic.slice(key.length).replace(/^[\s—:-]+/, ""));
-  return topic;
-}
-
 // The card footer's place text: a session that is not Claude Code names its agent first.
 export function footerOf(item) {
-  const place = item.spot?.label ?? item.place ?? "";
-  const agent = item.raw?.agent === "codex" ? "Codex" : item.raw?.agent === "gemini" ? "Gemini" : null;
+  const place = item.place ?? "";
+  const agent = item.raw?.agent === "codex" ? "Codex" : null;
   if (!agent) return place;
   return place ? `${agent} · ${place}` : agent;
 }
 
 // A reply as one plain line: links, markdown marks and list bullets go; a bold heading right before a
-// list ("**앞으로 할 것** - …") goes, a bold sentence stays.
+// list ("**Next steps** - …") goes, a bold sentence stays.
 export function cleanMessage(value) {
   if (typeof value !== "string") return null;
   return clean(value.replace(/https?:\/\/\S+/g, "")
@@ -554,9 +425,9 @@ export function cleanMessage(value) {
 }
 
 // The body's height is fixed by a selected card's 2 px border, the tightest case.
-export function cardBudget({ topicLines = 0, tray = false, showProgress = false }, g = geometry(1)) {
+export function cardBudget({ topicLines = 0, tray = false }, g = geometry(1)) {
   const fixed = topicLines * g.TOPIC_LINE + (topicLines ? g.MSG_MT : 0) + g.FOOT_H + g.TRAY_MB
-    + (tray ? g.TRAY_H + g.TRAY_MB : 0) + (showProgress ? g.PROGRESS_H + g.PROGRESS_MB : 0);
+    + (tray ? g.TRAY_H + g.TRAY_MB : 0);
   return { msgLines: Math.max(0, Math.min(6, Math.floor((g.BODY_H - fixed) / g.MSG_LINE))) };
 }
 
@@ -576,12 +447,6 @@ function agoText(ms) {
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
   return `${Math.floor(minutes / 60)}h ago`;
-}
-
-function etaText(eta, now) {
-  if (!Number.isFinite(eta)) return null;
-  const minutes = Math.ceil((eta - now) / 60000);
-  return minutes > 0 ? `~${minutes}m left` : null;
 }
 
 function trailingComponent(path) {
@@ -635,46 +500,6 @@ export function terminalOf(raw, live) {
   return terminal && raw.cwd && here.includes(folder(raw.cwd)) ? terminal : null;
 }
 
-// Sending a conversation to the background starts a "bg" session (`jobId`) and leaves the interactive
-// record frozen at the hand-off, still "busy", with `parkedJobId` naming that job. The pair is one
-// conversation: the background session keeps its id and state, takes the terminal and checklist of
-// the record it replaced, and the frozen record is dropped.
-export function foldHandoffs(sessions) {
-  const jobs = new Map(sessions.filter((raw) => raw.kind === "bg" && raw.jobId).map((raw) => [raw.jobId, raw]));
-  const heirs = new Map();
-  for (const old of sessions) {
-    const bg = old.kind !== "bg" && old.parkedJobId ? jobs.get(old.parkedJobId) : null;
-    if (bg && !heirs.has(bg)) heirs.set(bg, old);
-  }
-  if (!heirs.size) return sessions;
-  const replaced = new Set(heirs.values());
-  return sessions.filter((raw) => !replaced.has(raw)).map((raw) => {
-    const old = heirs.get(raw);
-    return old ? { ...raw, where: old.where ?? raw.where, deadhd: raw.deadhd ?? old.deadhd } : raw;
-  });
-}
-
-export const HISTORY_MAX = 50;
-const NAV_SETTLE_MS = 1000;
-
-// The terminals visited, in visit order; list[at] is where the user is and the entries after it are the forward ones.
-export function visitHistory(history, terminal) {
-  if (!terminal || history.list[history.at] === terminal) return history;
-  let list = [...history.list.slice(0, history.at + 1), terminal];
-  if (list.length > HISTORY_MAX) list = list.slice(list.length - HISTORY_MAX);
-  return { list, at: list.length - 1 };
-}
-
-// A dead terminal is skipped rather than stopping the walk: the person asked for the previous one still open.
-export function stepHistory(history, delta, alive) {
-  const { list, at } = history;
-  for (let index = at + delta; index >= 0 && index < list.length; index += delta) {
-    const terminal = list[index];
-    if (alive.has(terminal) && terminal !== list[at]) return { history: { list, at: index }, target: terminal };
-  }
-  return { history, target: null };
-}
-
 // The fade is as wide as the strip's end padding, so it covers only empty canvas until a card scrolls under it.
 function edgeFade(side, width) {
   const rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
@@ -704,24 +529,6 @@ function keycap(label, k = 1) {
     .child(div().text_size(g.TEXT.keycap).font_family(FONT).font_bold().text_color(INK.t2).child(label));
 }
 
-function pageIcon(size, color = INK.t3) {
-  return svg("mods/workspace-chrome/file-text.svg").size(size).flex_none().text_color(color);
-}
-
-// Opens a page URL, then deletes the alert files behind it. Resolves true when it opened.
-async function openPageFiles(page) {
-  let opened = false;
-  try {
-    const result = await exec("open", [page.url]);
-    opened = result.code === 0;
-  } catch {}
-  if (!opened) return false;
-  try {
-    await exec("rm", ["-f", ...(page.files ?? [])]);
-  } catch {}
-  return true;
-}
-
 export default class CozyOffice extends View {
   init(_props, cx) {
     this.role = props()?.role ?? "cards";
@@ -732,28 +539,8 @@ export default class CozyOffice extends View {
       setPip(true, this.demo);
       // A preview picture can ask for the window's size and a person framed in it.
       if (this.demo && props()?.size) setPipSize(props().size, true);
-      // The terminal font and back/forward keys are answered here: this copy lives as long as the app,
-      // while the window copy reopens on every move and would lose the visit history.
-      this.history = { list: [], at: -1 };
-      this.navTarget = null;
-      cx.spawn(async () => {
-        for (;;) await this.stripCommand(await nextCommand());
-      });
-      cx.timer.every(200, () => {
-        this.ensurePip();
-        this.trackVisit();
-      });
+      cx.timer.every(200, () => this.ensurePip());
       this.ensurePip();
-      return;
-    }
-    if (this.role === "links") {
-      this.handle = cx.focus_handle();
-      this.active = 0;
-      this.error = null;
-      this.stopError = null;
-      // Focus can't change during render; the timer catches the popup once it is on screen.
-      this.handle.focus();
-      cx.timer.after(50, () => this.handle.focus());
       return;
     }
     this.handle = cx.focus_handle();
@@ -762,13 +549,12 @@ export default class CozyOffice extends View {
     this.showAllDoneInOffice = true;
     this.scroll = VirtualListScrollHandle.new();
     this.wheel = { acc: 0, index: 0, off: 0, at: 0, gesture: false, dir: 0 };
-    this.lastFlash = shared(FLASH_KEY)?.token ?? null;
     this.lastNoticeAct = shared(NOTICE_ACT_KEY)?.token ?? null;
     this.blockHeight = null;
     this.k = 1;
     this.geo = geometry(1);
     this.sessions = [];
-    this.meta = { roots: 0, pages: [], unreadablePages: [] };
+    this.meta = { roots: 0 };
     this.err = null;
     this.notice = null;
     this.sel = null;
@@ -779,11 +565,9 @@ export default class CozyOffice extends View {
       this.sel = focus;
       this.camFocus = true;
     }
-    this.handoff = false;
+    this.cardLeft = false;
     this.doneCursor = null;
     this.query = "";
-    this.expanded = new Set();
-    this.stepTop = {};
     this.replyCursor = null;
     this.noticeAction = null;
     this.showAllDone = false;
@@ -799,8 +583,6 @@ export default class CozyOffice extends View {
     }
     this.scanning = false;
     this.published = null;
-    this.history = { list: [], at: -1 };
-    this.navTarget = null;
     if (this.role === "pip") {
       // The window copy's own state: the app window size it last saw, the place it was opened at,
       // and the place a pointer last put it (kept here until it settles, then written to shared()).
@@ -883,28 +665,6 @@ export default class CozyOffice extends View {
     this.k = k;
     this.geo = geometry(this.k);
     cx.notify();
-  }
-
-  // The strip copy's commands from the "layout:cozy-office" section of keys.json: cmd-=/cmd-+, cmd--
-  // and cmd-0 change the terminals' text size, cmd-[ / cmd-] stand in for agent.prev / agent.next.
-  async stripCommand(command) {
-    if (command === "font_in" || command === "font_out" || command === "font_reset") await this.changeTermFont(command);
-    else if (command === "back" || command === "forward") this.navigate(command === "back" ? -1 : 1);
-  }
-
-  // settings.json is the person's file; a stale snapshot is retried like Herdr's Settings does.
-  async changeTermFont(command) {
-    const file = `${appHome()}/settings.json`;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const raw = await readTextFile(file);
-        const person = raw ? JSON.parse(raw) : {};
-        const next = nextSettings(person, command, Number(settings()?.font_size) || TERM_FONT);
-        if (!next) return;
-        await writeTextFile(file, JSON.stringify(next, null, 2) + "\n", raw);
-        return;
-      } catch {}
-    }
   }
 
   loadSeen() {
@@ -1068,33 +828,15 @@ export default class CozyOffice extends View {
         updatedAt: since,
         sortDate: since,
         place: clip(a.space_name, 40),
-        spot: { key: null, rest: null, repo: null, label: clip(a.space_name, 40), slack: false },
         topic: null,
-        round: null,
-        lane: null,
-        keyTag: null,
-        jiraKey: null,
         prTag: null,
         extraPRs: [],
-        prLinks: [],
-        slack: null,
-        hasChecklist: false,
-        counts: null,
-        total: null,
-        progress: null,
-        stepStates: null,
-        steps: [],
-        progressStale: false,
-        blocked: group === "attention",
-        eta: null,
-        nowLabel: null,
         nowLine: a.program?.name ? `${a.program.name} is working` : null,
         answer: "Waiting for your reply",
         prompt: null,
         replyTail: null,
         lastSentence: null,
         background: null,
-        pages: [],
         where: { kind: "herdr", terminalId: a.address },
         terminal: a.address,
         ackKey,
@@ -1115,10 +857,7 @@ export default class CozyOffice extends View {
     const live = liveTerminals();
     const claimed = new Set();
     const items = [];
-    for (const raw of foldHandoffs(this.sessions)) {
-      const deadhd = raw.deadhd ?? null;
-      const hasChecklist = Boolean(deadhd && !deadhd.off && deadhd.counts && (deadhd.total ?? 0) > 0);
-      const counts = hasChecklist ? deadhd.counts : null;
+    for (const raw of this.sessions) {
       const background = raw.background ?? { shells: 0, agents: 0, monitors: 0, total: 0 };
       const terminal = terminalOf(raw, live);
       if (terminal) claimed.add(terminal.address);
@@ -1129,8 +868,6 @@ export default class CozyOffice extends View {
         const hasBackground = (background.total ?? 0) > 0;
         const last = raw.lastMeaningfulAt;
         bucket = !hasBackground && last && now - last > STALL_MS ? "stall" : "working";
-      } else if (raw.status === "shell") {
-        bucket = (counts?.blocked ?? 0) > 0 ? "wait" : "working";
       } else if (raw.status === "idle") {
         bucket = "done";
       } else {
@@ -1151,7 +888,6 @@ export default class CozyOffice extends View {
       const since = raw.statusUpdatedAt ?? raw.startedAt ?? null;
       const updatedAt = Math.max(raw.statusUpdatedAt ?? 0, raw.lastMeaningfulAt ?? 0) || null;
       const title = clip(firstNonEmpty(
-        hasChecklist ? deadhd.title : null,
         raw.customTitle,
         raw.agentName,
         raw.name,
@@ -1160,52 +896,28 @@ export default class CozyOffice extends View {
 
       const location = clip(raw.location, 40);
       const place = location && normalizeLabel(location) !== normalizeLabel(title) ? location : null;
-      const keyTag = deadhd?.key && deadhd.key.toLowerCase() !== title.trim().toLowerCase() ? deadhd.key : null;
-      const identity = raw.identity ?? null;
-      const spot = placeOf(raw.cwd, identity?.thread ?? null);
-      if (!spot.key && !spot.slack && deadhd?.key) spot.key = String(deadhd.key).toUpperCase();
-      const topic = clip(firstNonEmpty(chosenTitle(raw.customTitle), hasChecklist ? deadhd.title : null, topicOf(identity, spot.key, spot.key ? this.meta?.objectives?.[spot.key] : null)), 120);
-      const round = spot.key && Number.isFinite(identity?.round) ? identity.round : null;
-      const lane = clean(identity?.thread?.lane);
+      const topic = clip(chosenTitle(raw.customTitle), 120);
 
       const prs = [];
-      if (hasChecklist && deadhd.pr?.href) {
-        prs.push({ url: deadhd.pr.href, label: deadhd.pr.text ?? null, number: deadhd.pr.number ?? 0 });
-      }
-      if (raw.pr?.url && !prs.some((pr) => pr.url === raw.pr.url)) {
-        prs.push({ url: raw.pr.url, label: raw.pr.label ?? null, number: raw.pr.number ?? 0 });
-      }
-      const prRepo = (url) => String(url ?? "").split("/")[4] ?? null;
-      const prTag = prs[0] ? (prs[0].label ?? (prs[0].number
-        ? `${spot.repo && prRepo(prs[0].url) && prRepo(prs[0].url) !== spot.repo ? prRepo(prs[0].url) : ""}#${prs[0].number}`
-        : null)) : null;
+      if (raw.pr?.url) prs.push({ url: raw.pr.url, label: raw.pr.label ?? null, number: raw.pr.number ?? 0 });
+      const prTag = prs[0] ? (prs[0].label ?? (prs[0].number ? `#${prs[0].number}` : null)) : null;
       const extraPRs = prs.slice(1).map((pr) => pr.label ?? (pr.number ? `#${pr.number}` : pr.url)).filter(Boolean);
 
-      const progress = hasChecklist && (deadhd.total ?? 0) > 0
-        ? { done: Math.max(0, counts.done), total: deadhd.total }
-        : null;
-      const steps = hasChecklist && Array.isArray(deadhd.items) ? deadhd.items : [];
-      const eta = hasChecklist && Number.isFinite(deadhd.eta) ? etaText(deadhd.eta, now) : null;
-      const nowLabel = clean(hasChecklist ? deadhd.nowLabel : null);
       const currentAction = clean(raw.currentAction);
       const lastSentence = clean(raw.lastSentence);
       let nowLine = null;
-      if (nowLabel) nowLine = `▶ ${nowLabel}`;
-      else if (currentAction) nowLine = currentAction;
+      if (currentAction) nowLine = currentAction;
       else if (lastSentence) nowLine = lastSentence;
 
       let answer;
       if (bucket === "stall") {
         const quiet = Math.max(1, minutesOf(now - (raw.lastMeaningfulAt ?? since ?? now)));
         answer = `No new activity for ${quiet} minute${quiet === 1 ? "" : "s"}. Check whether it is stuck`;
-      } else if (hasChecklist && (counts?.blocked ?? 0) > 0 && deadhd.blockedAsk) {
-        answer = deadhd.blockedAsk;
       } else {
         answer = clean(raw.lastAnswer)
           ?? (raw.waitingFor === "permission prompt" ? "Waiting for permission approval" : "Waiting for your reply");
       }
 
-      const pages = Array.isArray(raw.pages) ? raw.pages : [];
       const ackKey = `${raw.sessionId}+${since != null ? Math.floor(since / 1000) : "none"}`;
       const sortDate = since ?? updatedAt;
 
@@ -1222,32 +934,14 @@ export default class CozyOffice extends View {
         updatedAt,
         sortDate,
         place,
-        spot,
         topic,
-        round,
-        lane,
-        keyTag,
-        jiraKey: deadhd?.key ?? spot.key ?? null,
         prTag,
         extraPRs,
-        prLinks: prs.map((pr, i) => ({ url: pr.url, tag: (i === 0 ? prTag : extraPRs[i - 1]) ?? pr.url })),
-        slack: spot.slack ? slackThreadOf(raw.cwd) : null,
-        hasChecklist,
-        counts,
-        total: deadhd?.total ?? null,
-        progress,
-        stepStates: deadhd?.states ?? null,
-        steps,
-        progressStale: Boolean(deadhd?.dataAt && now - deadhd.dataAt > STALE_MS),
-        blocked: (counts?.blocked ?? 0) > 0,
-        eta,
-        nowLabel,
         nowLine,
         answer,
         replyTail: clean(raw.lastAnswer),
         lastSentence,
         background,
-        pages,
         where: raw.where ?? {},
         ackKey,
         viewed: this.viewedOf(ackKey, terminal?.address ?? null),
@@ -1297,11 +991,8 @@ export default class CozyOffice extends View {
       item.title,
       item.topic,
       item.place,
-      item.spot?.label,
       trailingComponent(item.raw.cwd),
       item.raw.name,
-      item.keyTag,
-      item.jiraKey,
       item.prTag,
       ...item.extraPRs,
     ].filter(Boolean).map(fold);
@@ -1310,7 +1001,6 @@ export default class CozyOffice extends View {
 
   viewData(now = Date.now()) {
     const model = this.buildModel(now);
-    this.places = placesOf([...model.attention, ...model.working, ...model.done]);
     const tokens = fold(this.query).split(/\s+/).filter(Boolean);
     const filter = (list) => (tokens.length ? list.filter((item) => this.matches(item, tokens)) : list);
     const attention = filter(model.attention);
@@ -1328,42 +1018,6 @@ export default class CozyOffice extends View {
     return { model, groups: shown, allGroups: groups, hiddenDone: doneShown ? hiddenDone : 0, now, counts: model.counts };
   }
 
-  stepWindow(steps) {
-    const states = steps.map((step) => step.state);
-    const total = states.length;
-    const first = (state) => { const at = states.indexOf(state); return at >= 0 ? at : null; };
-    const focus = first("now") ?? first("side") ?? first("blocked") ?? first("left") ?? total - 1;
-    return { total, focus };
-  }
-
-  stepMaxTop(item) {
-    return Math.max(0, item.steps.length - STEP_ROWS);
-  }
-
-  openSteps(item) {
-    const { focus } = this.stepWindow(item.steps);
-    this.stepTop[item.sessionId] = Math.min(Math.max(focus - 1, 0), this.stepMaxTop(item));
-    this.expanded.add(item.sessionId);
-  }
-
-  scrollSteps(item, delta) {
-    const top = this.stepTop[item.sessionId] ?? 0;
-    this.stepTop[item.sessionId] = Math.max(0, Math.min(this.stepMaxTop(item), top + delta));
-  }
-
-  // A checklist can lose steps while the column is open, so the top is clamped here too.
-  visibleSteps(item) {
-    const top = Math.min(this.stepTop[item.sessionId] ?? 0, this.stepMaxTop(item));
-    return item.steps.slice(top, top + STEP_ROWS);
-  }
-
-  stepCounter(item) {
-    const shown = this.visibleSteps(item).length;
-    if (shown >= item.steps.length) return null;
-    const top = Math.min(this.stepTop[item.sessionId] ?? 0, this.stepMaxTop(item));
-    return `${top + 1}–${top + shown} / ${item.steps.length}`;
-  }
-
   // The strip's items, left to right: one per card plus a "N more" tile after Done. Each
   // carries its width (its left gap included) so the virtual list can place it.
   buildStrip(data) {
@@ -1375,10 +1029,9 @@ export default class CozyOffice extends View {
       group.items.forEach((item, index) => {
         const lead = index > 0 ? g.CARD_GAP : firstGroup ? g.PAD_X : g.GROUP_GAP;
         const lane = index === 0 ? g.LANE_W : 0;
-        const open = this.expanded.has(item.sessionId) && item.steps.length > 0;
         strip.push({
           kind: "card", item, group, head: index === 0, lead: lead + lane,
-          w: lead + lane + g.CARD_W + (open ? g.STEPS_W : 0), key: `card-${item.sessionId}`,
+          w: lead + lane + g.CARD_W, key: `card-${item.sessionId}`,
         });
       });
       if (group.id === "done" && data.hiddenDone > 0) {
@@ -1395,17 +1048,10 @@ export default class CozyOffice extends View {
   }
 
   watchFocus(cx) {
-    this.trackVisit();
     this.followScene();
     if (this.role === "pip") this.pipTick(cx);
     else this.ensurePip();
     if (this.focusKey() !== this.drawnFocus) cx.notify();
-    // A page chip with nothing to open hands its notice here through the shared flash.
-    const flash = shared(FLASH_KEY);
-    if (flash?.token && flash.token !== this.lastFlash) {
-      this.lastFlash = flash.token;
-      this.flash(cx, flash.message);
-    }
     const noticeAct = shared(NOTICE_ACT_KEY);
     if (noticeAct?.token && noticeAct.token !== this.lastNoticeAct) {
       this.lastNoticeAct = noticeAct.token;
@@ -1417,32 +1063,6 @@ export default class CozyOffice extends View {
       }
       cx.notify();
     }
-  }
-
-  // After a back/forward, the terminal being left can still show as focused for a few watches; recording it
-  // would drop the forward entries. So until the target shows (or NAV_SETTLE_MS passes) nothing is recorded.
-  trackVisit(now = Date.now()) {
-    const terminal = focused()?.terminal ?? null;
-    if (!terminal) return;
-    if (this.navTarget) {
-      if (terminal === this.navTarget) {
-        this.navTarget = null;
-        return;
-      }
-      if (now < this.navUntil) return;
-      this.navTarget = null;
-    }
-    this.history = visitHistory(this.history, terminal);
-  }
-
-  navigate(delta) {
-    const alive = new Set(liveTerminals().map((terminal) => terminal.address));
-    const { history, target } = stepHistory(this.history, delta, alive);
-    if (!target) return;
-    this.history = history;
-    this.navTarget = target;
-    this.navUntil = Date.now() + NAV_SETTLE_MS;
-    run("pane.focus", { terminal: target });
   }
 
   // While the strip doesn't have the keyboard, the selection moves to the card of the pane that just took focus.
@@ -1469,7 +1089,7 @@ export default class CozyOffice extends View {
     // search, hands the selection to the card now in its place; a card whose session ended on its own leaves nothing selected, so no other session looks
     // like the one closing.
     const kept = rows.find((item) => item.sessionId === this.sel);
-    if (kept || !(this.sel == null || this.handoff || this.query)) return kept ?? null;
+    if (kept || !(this.sel == null || this.cardLeft || this.query)) return kept ?? null;
     return rows[Math.min(this.selIndex, rows.length - 1)] ?? null;
   }
 
@@ -1516,7 +1136,7 @@ export default class CozyOffice extends View {
     let left = false;
     if (item.group === "done") left = this.markSeen(item, cx);
     else if (item.group === "attention" && item.bucket === "stall") left = this.snooze(item);
-    if (left && item.sessionId === this.sel) this.handoff = true;
+    if (left && item.sessionId === this.sel) this.cardLeft = true;
   }
 
   // Space: the session that has waited longest for a reply, cycling on repeat; stalls are skipped.
@@ -1585,80 +1205,7 @@ export default class CozyOffice extends View {
       run("pane.split", { direction: "right", argv: ["claude", "attach", where.attachId] });
       return;
     }
-    if (where.kind === "tmux" && where.paneId) {
-      const base = where.socket ? ["-S", where.socket] : [];
-      const calls = [
-        ["switch-client", "-t", where.paneId],
-        ["select-window", "-t", where.paneId],
-        ["select-pane", "-t", where.paneId],
-      ];
-      cx.spawn(async () => {
-        for (const call of calls) {
-          try {
-            await exec("tmux", [...base, ...call]);
-          } catch {}
-        }
-      });
-      return;
-    }
-    if (where.handle) {
-      cx.spawn(async (later) => {
-        try {
-          const result = await exec("/Applications/Orca.app/Contents/Resources/bin/orca",
-            ["terminal", "switch", "--terminal", where.handle, "--json"]);
-          if (result.code !== 0) this.flash(later, "Not in Herdr, tmux or Orca — open the session's terminal first");
-          else await exec("open", ["-a", "Orca"]);
-        } catch {
-          this.flash(later, "Not in Herdr, tmux or Orca — open the session's terminal first");
-        }
-      });
-      return;
-    }
-    this.flash(cx, "Not in Herdr, tmux or Orca — open the session's terminal first");
-  }
-
-  pageGroup(item) {
-    return item?.pages?.[0] ?? null;
-  }
-
-  dropPage(page) {
-    const same = (candidate) => candidate
-      && candidate.pageId === page.pageId
-      && candidate.worktree === page.worktree
-      && candidate.url === page.url;
-    if (this.meta?.pages) this.meta.pages = this.meta.pages.filter((candidate) => !same(candidate));
-    for (const session of this.sessions) {
-      if (Array.isArray(session.pages)) session.pages = session.pages.filter((candidate) => !same(candidate));
-    }
-  }
-
-  openPage(page, cx) {
-    if (!page) {
-      this.flash(cx, "No page to open — try again after the scan");
-      return;
-    }
-    if (!page.openable) {
-      this.flash(cx, "Couldn't open this page — check the file still exists");
-      return;
-    }
-    cx.spawn(async (later) => {
-      if (!(await openPageFiles(page))) {
-        this.flash(later, "Couldn't open this page — check the file still exists");
-        return;
-      }
-      this.dropPage(page);
-      later.notify();
-      this.poll(later);
-    });
-  }
-
-  openOldestPage(cx) {
-    const pages = this.meta?.pages ?? [];
-    if (!pages.length) {
-      this.flash(cx, "No page to open — try again after the scan");
-      return;
-    }
-    this.openPage(pages[0], cx);
+    this.flash(cx, "Not in Herdr — open the session's terminal first");
   }
 
   key(event, cx) {
@@ -1701,7 +1248,7 @@ export default class CozyOffice extends View {
         handled = false;
       }
     } else if (key === "backspace" && plain) {
-      if (searching) this.query = eraseJamo(this.query);
+      if (searching) this.query = [...this.query].slice(0, -1).join("");
       else if (!event.is_held) this.acknowledge(selected, cx);
     } else if (key === "backspace" && searching && command && !control && !alt) {
       this.query = "";
@@ -1720,39 +1267,16 @@ export default class CozyOffice extends View {
           this.reveal(target.sessionId, next);
         }
       } else choose(index < 0 ? 0 : (index + 1) % items.length);
-    } else if (key === "down") {
-      if (selected?.steps.length) {
-        if (this.expanded.has(selected.sessionId)) this.scrollSteps(selected, 1);
-        else {
-          this.openSteps(selected);
-          this.reveal(selected.sessionId, this.viewData());
-        }
-      } else handled = false;
-    } else if (key === "up") {
-      if (selected?.steps.length && this.expanded.has(selected.sessionId)) {
-        if ((this.stepTop[selected.sessionId] ?? 0) > 0) this.scrollSteps(selected, -1);
-        else {
-          this.expanded.delete(selected.sessionId);
-          this.reveal(selected.sessionId, this.viewData());
-        }
-      } else handled = false;
     } else if (key === "enter") {
-      if (command && !shift && !control && !alt) {
-        // macOS has no context-menu key, so ⌘↩ opens the menu a right-click on the card opens.
-        if (selected) this.openLinks(`card-${selected.sessionId}`, cx, this.cardMenuAt(selected.sessionId));
-      } else if (shift) {
-        const page = selected && selected.group !== "done" ? this.progressTarget(selected) : this.pageGroup(selected);
-        if (page) this.openPage(page, cx);
-        else this.flash(cx, "This row has no page — pick a card that has one");
-      } else this.goTo(selected, cx);
+      if (!command && !shift) this.goTo(selected, cx);
+      else handled = false;
     } else if (key === "space" && plain && !searching) {
       this.jump(shift ? "done" : "reply", data, cx);
       this.camFocus = true;
     } else if ((key === "?" || (key === "/" && shift)) && !searching) {
       this.showKeys = !this.showKeys;
-    } else if (key === "tab" && plain && !shift) {
-      if (searching) handled = false;
-      else this.openOldestPage(cx);
+    } else if (key === "tab") {
+      handled = false;
     } else if (key === "z" && command && !shift && !control && !alt) {
       // The Undo button lives in the tab bar, out of the strip's keyboard reach, so ⌘Z stands in for it.
       if (this.noticeAction) this.undoNotice();
@@ -1760,8 +1284,7 @@ export default class CozyOffice extends View {
     } else if (event.key_char && event.key_char.length === 1 && plain) {
       const ch = event.key_char;
       if (searching || ch.trim()) {
-        const code = ch.codePointAt(0);
-        this.query = code >= 0x3131 && code <= 0x3163 ? typeJamo(this.query, ch) : this.query + ch;
+        this.query += ch;
       } else handled = false;
     } else {
       handled = false;
@@ -1773,14 +1296,11 @@ export default class CozyOffice extends View {
     }
   }
 
-  // What other mods read (the rail reads places): published only when it changes, since setShared redraws every mod.
+  // What other mods read: published only when it changes, since setShared redraws every mod.
   publish(_data, focused) {
     const value = {
       query: this.query,
       focused,
-      pages: this.meta?.pages ?? [],
-      unreadable: this.meta?.unreadablePages?.length ?? 0,
-      places: this.places ?? {},
     };
     const text = JSON.stringify(value);
     if (text === this.published) return;
@@ -1816,123 +1336,32 @@ export default class CozyOffice extends View {
 
   timeText(item, now) {
     if (item.group === "done") return item.sortDate != null ? agoText(now - item.sortDate) : "";
-    if (item.group === "working") return item.eta ?? (item.since != null ? shortDuration(now - item.since) : "");
+    if (item.group === "working") return item.since != null ? shortDuration(now - item.since) : "";
     if (item.bucket === "stall") return `quiet ${shortDuration(now - (item.raw.lastMeaningfulAt ?? item.since ?? now))}`;
     return item.since != null ? shortDuration(now - item.since) : "";
   }
 
-  // A placeholder face on the right, and bottom-left only what never truncates: the ticket key (or
-  // Slack for a bot's thread) over its relay round and PR (or lane).
   band(item, tone) {
     const g = this.geo ?? geometry(1);
     const done = tone === TONE.done;
-    const tag = this.bandTag(item);
     return div().relative().mx(g.BAND_PAD).mt(g.BAND_PAD).h(g.BAND_H).flex_none().rounded(g.BAND_RADIUS).bg(done ? INK.surface : tone.band)
       .when(done, (element) => element.border(1).border_color(INK.edge))
-      .child(div().id(`face-${faceIndex(item.charKey)}`).absolute().left(g.CHAR_LEFT).top(g.CHAR_TOP).size(22).rounded(6).bg(theme().muted))
-      .when(Boolean(tag), (element) => element.child(v_flex().absolute().left(g.TAG_LEFT).bottom(g.TAG_BOTTOM).gap(g.TAG_GAP)
-        .child(div().text_size(g.TEXT.tagHead).line_height(`${g.TAG_HEAD_LINE}px`).font_family(FONT).font_bold().text_color(tone.ink).child(tag.head))
-        .when(Boolean(tag.sub), (el) => el.child(div().text_size(g.TEXT.tagSub).line_height(`${g.TAG_SUB_LINE}px`).font_family(FONT)
-          .font_semibold().text_color(tone.ink).child(tag.sub)))));
+      .child(div().id(`face-${faceIndex(item.charKey)}`).absolute().left(g.CHAR_LEFT).top(g.CHAR_TOP).size(22).rounded(6).bg(theme().muted));
   }
 
-  // The tray's chips. A PR the band tag already shows stays out; a Slack-thread band shows only its lane.
   trayChips(item) {
     const background = item.group !== "attention" ? backgroundLabel(item.background) : null;
-    const loosePR = this.bandTag(item) && !item.spot?.slack ? null : item.prTag;
-    return [item.backgrounded ? "Background" : null, background, loosePR, ...item.extraPRs.slice(0, 1).map((pr) => `+${item.extraPRs.length} ${pr}`)].filter(Boolean);
-  }
-
-  bandTag(item) {
-    const head = item.spot?.key ?? (item.spot?.slack ? "Slack" : null);
-    if (!head) return null;
-    const sub = item.spot.slack
-      ? (item.lane ? `${item.lane} 레인` : null)
-      : [item.round ? `${item.round}회차` : null, item.prTag].filter(Boolean).join(" · ") || null;
-    return { head, sub };
+    return [item.backgrounded ? "Background" : null, background, item.prTag, ...item.extraPRs.slice(0, 1).map((pr) => `+${item.extraPRs.length} ${pr}`)].filter(Boolean);
   }
 
   metaText(item) {
-    return [item.spot?.key, item.spot?.label ?? item.place, item.prTag].filter(Boolean).join("  ·  ");
-  }
-
-  progressRow(item) {
-    const g = this.geo ?? geometry(1);
-    const total = item.progress?.total ?? 0;
-    const counts = item.counts ?? { done: 0, now: 0, blocked: 0 };
-    const states = [];
-    if (Array.isArray(item.stepStates) && item.stepStates.length === total) {
-      states.push(...item.stepStates);
-    } else {
-      for (let i = 0; i < Math.max(0, counts.done); i++) states.push("done");
-      for (let i = 0; i < Math.max(0, counts.now); i++) states.push("now");
-      for (let i = 0; i < Math.max(0, counts.blocked); i++) states.push("blocked");
-      while (states.length < total) states.push("left");
-      if (states.length > total) states.splice(total);
-    }
-    return h_flex().h(g.PROGRESS_H).flex_none().gap(g.PROGRESS_GAP).items_center()
-      .when(item.progressStale, (element) => element.opacity(0.45))
-      .child(h_flex().flex_1().min_w(0).gap(g.BAR_GAP).h(g.BAR_H)
-        .children(states.map((state) => div().flex_1().h(g.BAR_H).rounded(g.BAR_RADIUS).bg(SEG[state] ?? SEG.left))))
-      .child(div().flex_none().text_size(g.TEXT.progress).font_family(FONT).font_bold().text_color(INK.t3)
-        .child(`${item.progress.done}/${total}`));
-  }
-
-  progressTarget(item) {
-    const path = item.raw.deadhd?.pagePath;
-    if (path) return { url: path, openable: true, files: [] };
-    return this.pageGroup(item);
-  }
-
-  pageTag(item) {
-    const g = this.geo ?? geometry(1);
-    const page = item.pages[0];
-    const extra = item.pages.length - 1;
-    const label = extra > 0 ? `${page.label} +${extra}` : page.label;
-    return h_flex().id(`tag-${item.sessionId}`).h(g.TAG_H).flex_none().max_w(g.TAG_MAX_W).px(g.TAG_PAD).rounded(g.TAG_RADIUS).gap(g.TAG_CHIP_GAP).items_center()
-      .bg(INK.chipBg)
-      .tooltip(page.url)
-      .child(pageIcon(g.TAG_ICON, INK.t2))
-      .child(div().min_w(0).truncate().text_size(g.TEXT.page).font_family(FONT).font_bold().text_color(INK.t2).child(label));
-  }
-
-  stepRow(step) {
-    const g = this.geo ?? geometry(1);
-    const color = step.state === "done" ? INK.t3 : step.state === "left" ? INK.t2 : INK.t1;
-    const glyph = step.state === "done"
-      ? div().text_size(g.TEXT.stepGlyph).font_family(FONT).font_bold().text_color(SEG.done).child("✓")
-      : step.state === "blocked"
-        ? div().text_size(g.TEXT.stepGlyph).font_family(FONT).font_bold().text_color(TONE.needs.ink).child("!")
-        : step.state === "now" || step.state === "side"
-          ? svg("mods/workspace-chrome/spinner.svg").size(g.SPINNER).flex_none().text_color(TONE.working.dot).spin(900)
-          : div().text_size(g.TEXT.stepGlyph).font_family(FONT).text_color(INK.line).child("○");
-    const trailing = step.state === "blocked" ? step.ask ?? step.sub ?? null : step.sub ?? null;
-    return h_flex().h(g.STEP_H).flex_none().gap(g.STEP_GAP).items_center().min_w(0)
-      .child(h_flex().w(g.STEP_GLYPH_W).flex_none().items_center().justify_center().child(glyph))
-      .child(div().flex_1().min_w(0).truncate().text_size(g.TEXT.stepLabel).font_family(FONT).font_semibold().text_color(color).child(step.label))
-      .when(Boolean(trailing), (element) => element.child(
-        div().flex_none().max_w(g.STEP_TRAIL_W).truncate().text_size(g.TEXT.stepTrail).font_family(FONT).text_color(INK.t3).tooltip(trailing).child(trailing)));
-  }
-
-  // The step list, beside the card's body when ↓ opens it (the card doubles its width).
-  stepsColumn(item) {
-    const g = this.geo ?? geometry(1);
-    const counter = this.stepCounter(item);
-    const rows = this.visibleSteps(item).map((step) => this.stepRow(step));
-    return v_flex().id(`steps-${item.sessionId}`).w(g.STEPS_W).flex_none().h_full().py(g.STEPS_PAD).pr(g.STEPS_PAD).pl(g.STEPS_PAD).gap(g.STEPS_GAP)
-      .border_l(1).border_color(INK.rule).overflow_y_scroll()
-      .child(h_flex().h(g.STEPS_HEAD_H).flex_none().gap(g.STEPS_HEAD_GAP).items_center()
-        .child(div().flex_1().min_w(0).text_size(g.TEXT.stepsHead).font_family(FONT).font_weight(800).text_color(INK.t3).child("Steps"))
-        .when(Boolean(counter), (element) => element.child(
-          div().flex_none().text_size(g.TEXT.stepsCount).font_family(FONT).text_color(INK.t3).child(counter))))
-      .children(rows);
+    return [item.place, item.prTag].filter(Boolean).join("  ·  ");
   }
 
   // The line under the meta: what a Working session does now, what a waiting one asks, what a Done one said.
   leadOf(item) {
     if (item.group === "working") {
       const waiting = item.raw.status === "shell";
-      if (waiting && item.nowLabel) return { text: `▶ ${item.nowLabel}`, waiting: false, spinner: false };
       if (!waiting && !item.nowLine) return null;
       return { text: waiting ? "Waiting on background tasks" : item.nowLine, waiting, spinner: !waiting };
     }
@@ -1951,7 +1380,7 @@ export default class CozyOffice extends View {
     const text = cleanMessage(lead?.text);
     if (text) return { text, quiet: Boolean(lead.waiting), spinner: Boolean(lead.spinner) };
     const prompt = item.raw.lastPrompt;
-    if (!prompt || /\.claude\/handoff\//.test(prompt)) return null;
+    if (!prompt) return null;
     const quiet = cleanMessage(prompt.replace(/\[Image #\d+\]/g, " ").replace(/(?:~|\/)[\w.-]*(?:\/[\w.-]+){2,}/g, " "));
     return quiet ? { text: `↳ ${quiet}`, quiet: true, spinner: false } : null;
   }
@@ -1961,11 +1390,10 @@ export default class CozyOffice extends View {
     const tone = this.tone(item);
     const timeText = this.timeText(item, now);
     const message = this.messageOf(item);
-    const showProgress = Boolean(item.progress && (item.group !== "done" || item.progress.done < item.progress.total));
     const chips = this.trayChips(item);
-    const tray = chips.length > 0 || item.pages.length > 0 || Boolean(this.kindBadge(item));
+    const tray = chips.length > 0 || Boolean(this.kindBadge(item));
     const topic = wrapLines(item.topic ?? item.title, g.TEXT.topic, g.TEXT_W, 2);
-    const budget = cardBudget({ topicLines: topic.length, tray, showProgress }, g);
+    const budget = cardBudget({ topicLines: topic.length, tray }, g);
     const spin = Boolean(message?.spinner);
     const lines = message ? wrapLines(message.text, g.TEXT.message, g.TEXT_W, budget.msgLines, spin ? 15 * g.k : 0) : [];
 
@@ -1984,12 +1412,10 @@ export default class CozyOffice extends View {
           .font_weight(400).text_color(msgColor).child(text)))));
     }
     body.push(div().flex_1().min_h(0));
-    if (showProgress) body.push(this.progressRow(item).mb(g.PROGRESS_MB));
     if (tray) {
       body.push(h_flex().h(g.TRAY_H).flex_none().mb(g.TRAY_MB).gap(g.TRAY_GAP).items_center().min_w(0).overflow_hidden()
         .children(chips.map((label) => h_flex().h(g.CHIP_H).flex_none().px(g.CHIP_PAD).rounded(g.CHIP_RADIUS).items_center().bg(INK.chipBg)
           .child(div().text_size(g.TEXT.chip).font_family(FONT).font_bold().text_color(INK.t2).child(label))))
-        .when(item.pages.length > 0, (element) => element.child(this.pageTag(item)))
         .when(Boolean(this.kindBadge(item)), (element) => element.child(
           h_flex().h(g.CHIP_H).flex_none().px(g.CHIP_PAD).rounded(g.CHIP_RADIUS).items_center().bg(INK.chipBg)
             .child(div().text_size(g.TEXT.badge).font_family(FONT).font_bold().text_color(INK.t2).child(item.badge)))));
@@ -1999,8 +1425,7 @@ export default class CozyOffice extends View {
         .child(footerOf(item)))
       .child(div().flex_none().text_size(g.TEXT.foot).font_family(FONT).font_semibold().text_color(INK.t3).child(timeText)));
 
-    const open = this.expanded.has(item.sessionId) && item.steps.length > 0;
-    return h_flex().id(`card-${item.sessionId}`).w(g.CARD_W + (open ? g.STEPS_W : 0)).h(g.CARD_H).flex_none()
+    return h_flex().id(`card-${item.sessionId}`).w(g.CARD_W).h(g.CARD_H).flex_none()
       .rounded(g.CARD_RADIUS).bg(INK.surface).overflow_hidden().cursor_pointer()
       .border(selected ? 2 : 1).border_color(accent?.border ?? INK.edge)
       .when(!selected, (element) => element.hover((style) => style.border_color(INK.line)))
@@ -2008,8 +1433,7 @@ export default class CozyOffice extends View {
       .tooltip(cardTooltip(item.topic, item.title, [this.metaText(item), tone.label]))
       .child(v_flex().w(g.CARD_W - (selected ? 4 : 2)).flex_none().h_full()
         .child(this.band(item, tone))
-        .child(v_flex().flex_1().min_h(0).pt(g.BODY_PT).px(g.BODY_PAD).pb(g.BODY_PB).children(body)))
-      .when(open, (element) => element.child(this.stepsColumn(item)));
+        .child(v_flex().flex_1().min_h(0).pt(g.BODY_PT).px(g.BODY_PAD).pb(g.BODY_PB).children(body)));
   }
 
   laneColumn(group) {
@@ -2050,7 +1474,6 @@ export default class CozyOffice extends View {
         (index) => strip[index]?.key ?? String(index),
         (range) => strip.slice(range.start, range.end).map(draw))
         .on_item_click((key, cx) => this.clickStrip(key, cx))
-        .on_item_secondary_click((key, _event, cx) => this.openLinks(key, cx))
         .track_scroll(this.scroll).size_full())
       .on_scroll_wheel((event, cx) => this.wheelRow(strip.map((entry) => entry.w), event, cx))
       .on_mouse_move((event) => this.trackStrip(event))
@@ -2071,172 +1494,11 @@ export default class CozyOffice extends View {
     cx.notify();
   }
 
-  // GPUI gives a list no item bounds, so the strip's window box comes from the last pointer move over it.
+  // GPUI gives a list no item bounds, so the strip's width comes from the last pointer move over it.
   trackStrip(event) {
     const box = event.bounds;
-    if (!box || !(box.width > 0) || !event.local_position) return;
-    this.stripBox = { x: event.position.x - event.local_position.x, y: event.position.y - event.local_position.y,
-      width: box.width, height: box.height };
-    if (this.wheel) this.wheel.viewportW = box.width / zoomOf();
-  }
-
-  // Where ⌘↩ opens a card's menu: under the card, inside the strip. Unknown until the pointer has crossed the
-  // strip once, and then the popup falls back to the pointer.
-  cardMenuAt(sessionId) {
-    const box = this.stripBox;
-    if (!box) return undefined;
-    const strip = this.buildStrip(this.viewData());
-    const index = strip.findIndex((entry) => entry.kind === "card" && entry.item.sessionId === sessionId);
-    if (index < 0) return undefined;
-    const zoom = zoomOf();
-    const left = (stripStarts(strip.map((entry) => entry.w))[index] + strip[index].lead - (this.wheel?.off ?? 0)) * zoom;
-    const x = Math.max(0, Math.min(left, box.width - LINKS_W * zoom));
-    return { x: Math.round(box.x + x), y: Math.round(box.y + box.height - 8 * zoom) };
-  }
-
-  // A right-click on a card: the card's links in a menu at the pointer (or at `at`), and the card selected.
-  openLinks(key, cx, at) {
-    const item = this.viewData().groups.flatMap((group) => group.items).find((entry) => `card-${entry.sessionId}` === key);
-    if (!item) return;
-    this.sel = item.sessionId;
-    cx.notify();
-    const links = linksOf(item);
-    // A Claude Code session in a live terminal with no checklist yet can be asked to show one.
-    const showChecklist = Boolean(item.terminal) && item.raw?.t === "s" && !item.hasChecklist;
-    const stopId = item.backgrounded ? item.raw.jobId ?? item.where.attachId ?? null : null;
-    openOverlay({ mod: "cozy-office", kind: "popup", ...(at ? { at } : {}), width: LINKS_W, height: linksMenuHeight(links.length, showChecklist, Boolean(stopId)),
-      props: { role: "links", head: item.jiraKey ?? (item.spot?.slack ? "Slack" : item.spot?.label ?? "Session"),
-        topic: item.topic ?? item.title ?? null, links, showChecklist, stopId, terminal: item.terminal ?? null,
-        working: item.raw?.status === "busy" } });
-  }
-
-  // props().role "links": the popup openLinks() opens. X stops a background session no pane shows, C asks
-  // for the checklist, J, P, S and G open the first link of each kind.
-  linksMenu() {
-    const { head, topic, links = [], showChecklist = false, stopId = null } = props() ?? {};
-    const open = (link, cx) => this.openLink(link, cx);
-    const copy = (cx) => this.copyLinks(links, cx);
-    const rows = [...(stopId ? [{ stop: true }] : []), ...(showChecklist ? [{ checklist: true }] : []), ...links];
-    const icons = { jira: "mods/cozy-office/icons/ticket.svg", pr: "mods/cozy-office/icons/pull.svg",
-      slack: "mods/cozy-office/icons/thread.svg", page: "mods/workspace-chrome/file-text.svg" };
-    const row = (id, icon, label, meta, hot, active, action) => h_flex().id(id).h(30).flex_none().px(8).gap(8).rounded(8)
-      .items_center().cursor_pointer()
-      .when(active, (el) => el.bg(INK.chipBg))
-      .hover((h) => h.bg(INK.chipBg))
-      .on_click((_event, cx) => action(cx))
-      .child(svg(icon).size(14).flex_none().text_color(INK.t2))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT).font_semibold().text_color(INK.t1).child(label))
-      .when(Boolean(meta), (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11).font_family(FONT)
-        .font_semibold().text_color(INK.t2).child(meta)))
-      .when(Boolean(hot), (el) => el.child(keycap(String(hot).toUpperCase())));
-    const checklistRow = h_flex().id("link-checklist").h(30).flex_none().px(8).gap(8).rounded(8)
-      .items_center().cursor_pointer()
-      .when(this.active === (stopId ? 1 : 0), (el) => el.bg(INK.chipBg))
-      .hover((h) => h.bg(INK.chipBg))
-      .on_click((_event, cx) => this.enableChecklist(cx))
-      .child(svg("mods/workspace-chrome/file-text.svg").size(14).flex_none().text_color(INK.t2))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT).font_semibold().text_color(INK.t1)
-        .child("Show checklist"))
-      .when(Boolean(this.error), (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11)
-        .font_family(FONT).font_semibold().text_color(TONE.needs.ink).child(this.error)))
-      .child(keycap("C"));
-    const stopRow = h_flex().id("link-stop").h(30).flex_none().px(8).gap(8).rounded(8)
-      .items_center().cursor_pointer()
-      .when(this.active === 0, (el) => el.bg(INK.chipBg))
-      .hover((h) => h.bg(INK.chipBg))
-      .on_click((_event, cx) => this.stopSession(cx))
-      .child(svg("mods/cozy-office/icons/stop.svg").size(14).flex_none().text_color(TONE.needs.ink))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT).font_semibold().text_color(INK.t1)
-        .child("Stop background session"))
-      .when(Boolean(this.stopError), (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11)
-        .font_family(FONT).font_semibold().text_color(TONE.needs.ink).child(this.stopError)))
-      .child(keycap("X"));
-    const offset = (stopId ? 1 : 0) + (showChecklist ? 1 : 0);
-    return v_flex().id("card-links").size_full().p(6).track_focus(this.handle)
-      .on_key_down((event, cx) => this.linksKey(event.key, rows, cx))
-      .child(v_flex().h(45).flex_none().px(8).pt(6)
-        .child(div().text_size(12).font_family(FONT).font_bold().text_color(INK.t1).child(head ?? ""))
-        .when(Boolean(topic), (el) => el.child(div().truncate().text_size(11).font_family(BODY_FONT).text_color(INK.t3).child(topic))))
-      .child(div().h(1).mx(6).mb(4).flex_none().bg(INK.rule))
-      .when(Boolean(stopId), (el) => el.child(stopRow).child(div().h(1).mx(6).my(4).flex_none().bg(INK.rule)))
-      .when(showChecklist, (el) => el.child(checklistRow))
-      .when(showChecklist && links.length > 0, (el) => el.child(div().h(1).mx(6).my(4).flex_none().bg(INK.rule)))
-      .when(links.length === 0, (el) => el.child(h_flex().h(30).px(8).items_center()
-        .child(div().text_size(12).font_family(FONT).font_semibold().text_color(INK.t3).child("No links on this card"))))
-      .children(links.map((link, index) => row(`link-${index}`, icons[link.kind], link.label, link.meta, link.hot,
-        index + offset === this.active, (cx) => open(link, cx))))
-      .when(links.length > 0, (el) => el
-        .child(div().h(1).mx(6).my(4).flex_none().bg(INK.rule))
-        .child(row("link-copy", "mods/cozy-office/icons/copy.svg", "Copy all links", null, null, false, copy)));
-  }
-
-  // The links popup's keys: a row's letter runs it, ↑↓ move, ↩ runs the highlighted row, Esc closes.
-  linksKey(key, rows, cx) {
-    const hot = rows.find((row) => (row.stop ? key === "x" : row.checklist ? key === "c" : row.hot === key));
-    if (hot?.stop) this.stopSession(cx);
-    else if (hot?.checklist) this.enableChecklist(cx);
-    else if (hot) this.openLink(hot, cx);
-    else if (key === "down" && rows.length) this.active = (this.active + 1) % rows.length;
-    else if (key === "up" && rows.length) this.active = (this.active - 1 + rows.length) % rows.length;
-    else if (key === "enter" && rows[this.active]) {
-      if (rows[this.active].stop) this.stopSession(cx);
-      else if (rows[this.active].checklist) this.enableChecklist(cx);
-      else this.openLink(rows[this.active], cx);
-    } else if (key === "escape") closeOverlay(props().overlay);
-    else return;
-    cx.stop_propagation();
-    cx.notify();
-  }
-
-  // Asks the session to show its checklist through Herdr's CLI. The terminal and prompt are positional
-  // args, so neither is parsed by the shell. Claude Code queues input typed during a turn.
-  enableChecklist(cx) {
-    const { terminal, working, overlay } = props() ?? {};
-    if (!terminal) return;
-    const prompt = working ? CHECKLIST_QUEUED_PROMPT : CHECKLIST_PROMPT;
-    this.error = null;
-    cx.spawn(async (cx) => {
-      let result = null;
-      try { result = await exec("sh", ["-lc", 'hc send "$1" "$2"', "x", terminal, prompt]); } catch {}
-      if (!result || result.code !== 0) {
-        this.error = (((result?.stderr || result?.stdout) ?? "").trim().replace(/\.$/, ""))
-          || "Could not reach the terminal — focus it in Herdr and retry";
-        cx.notify();
-        return;
-      }
-      closeOverlay(overlay);
-    });
-  }
-
-  // `claude stop` keeps the conversation, so `claude attach` can bring it back. The popup is closed only
-  // after the command returns: closing it ends this copy.
-  stopSession(cx) {
-    const { stopId, overlay } = props() ?? {};
-    if (!stopId) return;
-    this.stopError = null;
-    cx.spawn(async (cx) => {
-      let result = null;
-      try { result = await exec("sh", ["-lc", 'claude stop "$1"', "x", stopId]); } catch {}
-      if (!result || result.code !== 0) {
-        this.stopError = (((result?.stderr || result?.stdout) ?? "").trim().replace(/\.$/, ""))
-          || "Could not stop it — run claude stop in a terminal";
-        cx.notify();
-        return;
-      }
-      closeOverlay(overlay);
-    });
-  }
-
-  // http(s) goes to the system's URL handler; a local page file (scan.sh vouched it openable) to `open`.
-  openLink(link, cx) {
-    if (/^https?:\/\//.test(link.url)) cx.open_url(link.url);
-    else exec("open", [link.url]);
-    closeOverlay(props().overlay);
-  }
-
-  copyLinks(links, cx) {
-    cx.write_to_clipboard(links.map((link) => link.url).join("\n"));
-    closeOverlay(props().overlay);
+    if (!box || !(box.width > 0) || !this.wheel) return;
+    this.wheel.viewportW = box.width / zoomOf();
   }
 
   // Clicks on the strip arrive here by row key: Herdr refuses handlers inside a virtual list's rows.
@@ -2263,13 +1525,10 @@ export default class CozyOffice extends View {
       .bg(INK.surface).border_t(1).border_color(INK.rule).rounded_bl(12).rounded_br(12).overflow_hidden()
       .child(item("←→", "Select"))
       .child(item("↩", "Go to"))
-      .child(item("↑↓", "Steps"))
       .child(item("⌫", "Dismiss"))
       .child(item("⌘Z", "Undo"))
       .child(item("Space", "Go to waiting"))
       .child(item("⇧Space", "Go to done"))
-      .child(item("Tab", "Next to read"))
-      .child(item("⌘↩", "Links"))
       .child(item("Esc", "Back"))
       .child(item("?", "Keys"));
   }
@@ -2281,7 +1540,7 @@ export default class CozyOffice extends View {
 
   // The office and the strip open the window when PiP is on and no window copy is alive.
   ensurePip(now = Date.now()) {
-    if (this.role === "pip" || this.role === "links") return;
+    if (this.role === "pip") return;
     if (!pipOn(this.demo)) return;
     if (pipWindowLive(this.demo, now)) return;
     this.openPip(now);
@@ -2752,32 +2011,17 @@ export default class CozyOffice extends View {
 
   // ---- the office band's chips and the PiP strip ----
 
-  /** What the band shows besides the state counts: the pages to read and the search. */
+  /** What the band shows besides the state counts: the search. */
   bandParts() {
-    const parts = toolsParts({ pages: this.meta?.pages ?? [], unreadable: this.meta?.unreadablePages?.length ?? 0 });
     return {
-      pageCount: this.demo ? 2 : parts.pageCount,
       query: this.query,
       searching: Boolean(this.handle?.is_focused?.()),
     };
   }
 
-  openPages(cx) { this.openChipPage(this.meta?.pages ?? [], cx); }
-
   focusSearch(cx) {
     this.grabKeys(cx);
     cx.notify();
-  }
-
-  // A page chip with nothing to open says so through the flash every office copy shows.
-  openChipPage(pages, cx) {
-    if (this.demo) return;
-    const page = Array.isArray(pages) ? pages[0] : null;
-    if (!page?.openable) {
-      setShared(FLASH_KEY, { token: `${Date.now()}-${Math.random()}`, message: NO_PAGE_FLASH });
-      return;
-    }
-    cx.spawn(async () => { await openPageFiles(page); });
   }
 
   // The strip's copy only keeps the PiP window open; it draws nothing in the tab strip.
@@ -2796,7 +2040,7 @@ export default class CozyOffice extends View {
     if (selected) {
       this.sel = selected.sessionId;
       this.selIndex = Math.max(0, data.groups.flatMap((group) => group.items).indexOf(selected));
-      this.handoff = false;
+      this.cardLeft = false;
     }
     return data;
   }
@@ -2804,7 +2048,6 @@ export default class CozyOffice extends View {
   render(cx) {
     if (this.role === "pip") return this.pipView(cx);
     if (this.role === "strip") return this.strip();
-    if (this.role === "links") return this.linksMenu();
     const data = this.sceneData();
     const g = this.geo;
     const focused = this.handle.is_focused();

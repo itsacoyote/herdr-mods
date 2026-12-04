@@ -20,8 +20,8 @@ export function demoItems(now = Date.now()) {
       sessionId: id, ackKey: id, group, bucket: group === "attention" ? "wait" : group === "done" ? "done" : "working",
       raw: { waitingFor: state === "approve" ? "permission prompt" : state === "needs" ? "reply" : null, cwd: `/demo/${space}`, name: title },
       viewed: state === "idle", title, topic: title, message, answer: group === "attention" ? message : null, lastSentence: last,
-      terminal: null, spot: { repo: space }, since: now - mins * MIN, sortDate: now - mins * MIN,
-      steps: [], pages: [], extraPRs: [], counts: null, where: {}, background: { total: 0 },
+      terminal: null, since: now - mins * MIN, sortDate: now - mins * MIN,
+      extraPRs: [], where: {}, background: { total: 0 },
     };
   });
 }

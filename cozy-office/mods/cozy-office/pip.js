@@ -324,14 +324,14 @@ export function pipGone(demo = false) {
 // Keyboard hand-off between the office and the PiP window: the copy giving up the keyboard names
 // who takes it ("office" or "pip") and the pane to give it back to; the taker focuses itself once
 // it is drawn.
-const HANDOFF_MS = 3000;
+const KEYS_BACK_MS = 3000;
 export function handKeys(to, demo = false, back = null, now = Date.now()) {
   setShared(keyOf(KEYS_KEY, demo), { to, back, at: now });
 }
 
 export function keysFor(me, demo = false, now = Date.now()) {
   const hand = shared(keyOf(KEYS_KEY, demo));
-  return hand && typeof hand === "object" && hand.to === me && now - Number(hand.at) < HANDOFF_MS ? hand : null;
+  return hand && typeof hand === "object" && hand.to === me && now - Number(hand.at) < KEYS_BACK_MS ? hand : null;
 }
 
 /** Takes a hand-off meant for `me` (once): returns it and clears it, or null. */
