@@ -137,26 +137,24 @@ test("changed Apache files carry a change notice", () => {
   if (imported === null || imported !== pane) assert.match(pane, /^\/\/ Modified from Herdr's shipped `pane` mod \(Apache License 2\.0/);
 });
 
-test("the only exec call in the item is the scan.sh call in cozy-office main.js", () => {
+test("the only exec calls in the item are scan.sh and `hc get <address> --json`, both timed, in scanOnce", () => {
   const calls = hits(/(?<![.\w])exec\(/);
-  assert.equal(calls.length, 1, calls.join("\n"));
-  assert.ok(calls[0].startsWith("mods/cozy-office/main.js:") && calls[0].includes("scan.sh"), calls[0]);
+  assert.equal(calls.length, 2, calls.join("\n"));
+  assert.ok(calls.every((c) => c.startsWith("mods/cozy-office/main.js:")), calls.join("\n"));
+  assert.ok(calls.some((c) => c.includes("scan.sh")), calls.join("\n"));
+  assert.ok(calls.some((c) => c.includes('exec("hc", ["get", ') && c.includes('"--json"')), calls.join("\n"));
+  assert.ok(calls.every((c) => c.includes("timeout: SCAN_TIMEOUT_MS")), calls.join("\n"));
+
+  const src = read("mods", "cozy-office", "main.js");
+  const scanOnce = /async function scanOnce\([^)]*\)\s*\{[\s\S]*?\n\}\n/.exec(src)?.[0] ?? "";
+  assert.equal(scanOnce.match(/(?<![.\w])exec\(/g)?.length, 2);
 
   const importers = itemFiles.filter((f) => f.endsWith(".js") && /import\s*\{[^}]*\bexec\b[^}]*\}\s*from\s*["']herdr["']/s.test(readFileSync(f, "utf8")));
   assert.deepEqual(importers.map(rel), ["mods/cozy-office/main.js"]);
 });
 
-test("the only hc call in the item is `hc get <address> --json` inside scanOnce", () => {
-  const calls = hits(/(?<![.\w])hc\(/);
-  assert.equal(calls.length, 1, calls.join("\n"));
-  assert.ok(calls[0].startsWith("mods/cozy-office/main.js:") && calls[0].includes('"get"') && calls[0].includes('"--json"'), calls[0]);
-
-  const src = read("mods", "cozy-office", "main.js");
-  const scanOnce = /async function scanOnce\([^)]*\)\s*\{[\s\S]*?\n\}\n/.exec(src)?.[0] ?? "";
-  assert.match(scanOnce, /(?<![.\w])hc\(/);
-
-  const importers = itemFiles.filter((f) => f.endsWith(".js") && /import\s*\{[^}]*\bhc\b[^}]*\}\s*from\s*["']herdr["']/s.test(readFileSync(f, "utf8")));
-  assert.deepEqual(importers.map(rel), ["mods/cozy-office/main.js"]);
+test("no item file uses herdr's hc() function, which has no timeout", () => {
+  assert.deepEqual(hits(/(?<![.\w])hc\(/), []);
 });
 
 test("no item file calls writeTextFile", () => {

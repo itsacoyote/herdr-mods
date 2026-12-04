@@ -15,7 +15,7 @@ import {
   showPlace, anchoredResize, halfOf,
   originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowTimes, PIP_ALIVE_MS, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, hc, appHome, window as herdrWindow, checking } from "herdr";
+import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, appHome, window as herdrWindow, checking } from "herdr";
 import { visibleEvery } from "./guard.js";
 import { shouldReopenPip } from "./pipgrace.js";
 
@@ -151,7 +151,7 @@ async function scanOnce(plan) {
     let { pid, cwd } = plan;
     if (pid === null) {
       if (!ADDRESS_RE.test(plan.address)) return null;
-      const got = await hc(["get", plan.address, "--json"]);
+      const got = await exec("hc", ["get", plan.address, "--json"], { timeout: SCAN_TIMEOUT_MS });
       const foreground = got.code === 0 ? foregroundOf(got.stdout) : null;
       if (!foreground) return null;
       pid = foreground.pid;

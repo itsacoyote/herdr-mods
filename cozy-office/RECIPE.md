@@ -66,12 +66,12 @@ In the left column, clicking a space selects it; clicking an agent focuses its p
 - `mods/cozy-tabs/` (`place: "none"`): the tab bar, cloned from Herdr's shipped `tabs` 0.1.12. Has `guard.js`, window button pictures and an Apache-2.0 `LICENSE`.
 - `mods/cozy-pane/` (`place: "none"`): the pane header, cloned from Herdr's shipped `pane`. Has an Apache-2.0 `LICENSE` and the pane button pictures.
 - `herdr` functions used:
-  - `cozy-office`: `run`, `settings`, `panes`, `agents`, `terminals`, `focused`, `nextCommand`, `props`, `shared`, `setShared`, `openOverlay`, `closeOverlay`, `layout`, `exec`, `hc`, `appHome`, `window`, `checking`, plus `spaces` and `theme` in `office-view.js`.
+  - `cozy-office`: `run`, `settings`, `panes`, `agents`, `terminals`, `focused`, `nextCommand`, `props`, `shared`, `setShared`, `openOverlay`, `closeOverlay`, `layout`, `exec`, `appHome`, `window`, `checking`, plus `spaces` and `theme` in `office-view.js`.
   - `cozy-rail`: `spaces`, `agents`, `terminals`, `panes`, `run`, `openOverlay`, `props`, `theme`, `window`, `checking`.
   - `cozy-tabs`: `spaces`, `panes`, `run`, `openOverlay`, `theme`, `window`, `shared`, `setShared`, `layout`, `props`, `checking`.
   - `cozy-pane`: `panes`, `props`, `run`, `theme`, `home`.
 - Herdr commands called with `run`: `pane.focus`, `pane.go`, `space.select`, `space.new`, `app.settings`, `tab.select`, `tab.close`, `tab.move`, `layout.select`, `layout.show`, `layout.hide`, `window.close`, `window.minimize`, `window.maximize`.
-- Programs run: `hc get <address> --json` (once per scan, only when Herdr's terminal list has no foreground process for that agent), `sh` (to start `scan.sh`, 5 second limit), `python3` (inside `scan.sh`), and `ps -o etime= -p <pid>` (inside `scan.sh`, for Codex only). Nothing else.
+- Programs run: `hc get <address> --json` (once per scan, only when Herdr's terminal list has no foreground process for that agent; 5 second limit), `sh` (to start `scan.sh`, 5 second limit), `python3` (inside `scan.sh`), and `ps -o etime= -p <pid>` (inside `scan.sh`, for Codex only). Nothing else.
 - Upstream: https://github.com/lcalmsky/herdr-cozy-office at commit `672293e5282444623a756ce6b583f86f7eee7854`. This copy changed:
   - Removed the `rail-accounts` block and the `cozy-accounts` and `cozy-editor` mods.
   - Removed the author's own features: the tmux, Orca, Jira and Slack code, links and pages chips, Korean text, account display and the usage and repo polling.
