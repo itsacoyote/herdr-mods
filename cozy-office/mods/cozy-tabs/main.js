@@ -1,8 +1,10 @@
 // Modified from Herdr's shipped `tabs` mod (0.1.12, Apache License 2.0, see LICENSE in this folder):
 // an unnamed tab shows its agent's session name (or its space's name), and the bar sits flush in the head row.
+// Changed for herdr-mods cozy-office (2026): tabs are never renamed; names are display-only.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, exec, home, openOverlay, theme, window, shared, setShared, layout, props } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, props, checking } from "herdr";
+import { visibleEvery } from "./guard.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -35,29 +37,11 @@ export function barShape(compact) {
   return compact ? { label: COMPACT_LABEL, maxWidth: COMPACT_MAX, panels: false } : { label: 170, maxWidth: null, panels: true };
 }
 const FOCUS_WATCH_MS = 100;
-const NAME_WATCH_MS = 1000;
-const NAME_RETRY_MS = 10000;
 // Invented tabs for preview pictures (props().demo).
 const DEMO_SPACE = { id: "demo-space", name: "orbit", named: true, status: null, tabs: [
   { id: "demo-tab-orbit", name: "orbit", named: true, active: true, status: null, zoomed: false },
   { id: "demo-tab-notes", name: "notes", named: true, active: false, status: null, zoomed: false },
 ] };
-
-// A tab's name from its folder: the repo it is in, else the folder itself, "~" at home.
-export function tabFolderName(cwd, top, homeDir) {
-  const path = String(top || cwd || "").replace(/\/+$/, "");
-  if (!path) return null;
-  if (homeDir && path === String(homeDir).replace(/\/+$/, "")) return "~";
-  return path.split("/").pop() || null;
-}
-
-// A tab's unused name in its space: base, else base-2, base-3, ...
-export function freeName(base, taken) {
-  if (!taken.includes(base)) return base;
-  let n = 2;
-  while (taken.includes(`${base}-${n}`)) n += 1;
-  return `${base}-${n}`;
-}
 
 // The session name an agent shows as its terminal title (Claude Code's `-n`), not a path,
 // a user@host prompt or the program's own name.
@@ -68,34 +52,18 @@ export function sessionName(pane) {
   return live;
 }
 
-// Names the other tabs of a tab's space have, counting renames sent but not shown yet (`owned`).
-export function takenNames(spaceList, id, owned = {}) {
-  const space = (spaceList ?? []).find(s => s.tabs.some(t => t.id === id));
-  return (space?.tabs ?? []).filter(t => t.id !== id).flatMap(t => [t.name, owned[t.id]]).filter(Boolean);
-}
-
-// What to rename: a tab nobody named, or one this watcher named (`owned`, or the folder or
-// space name an earlier version gave it), follows its first agent's session name; a tab
-// nobody named and without one gets its folder's name (`cwd`). Names people gave are left alone.
-export function tabTargets(spaceList, paneList, owned = {}) {
-  const out = [];
-  for (const space of spaceList ?? []) {
-    for (const tab of space.tabs ?? []) {
-      const own = (paneList ?? []).filter(p => p.tab === tab.id && p.terminal);
-      const lead = own.find(p => p.program?.agent && p.cwd) ?? own.find(p => p.focused && p.cwd) ?? own.find(p => p.cwd);
-      const folder = lead ? String(lead.cwd).replace(/\/+$/, "").split("/").pop() : null;
-      const ours = !tab.named || owned[tab.id] === tab.name
-        || (!space.named && tab.name === space.name) || (folder && tab.name === folder);
-      if (!ours) continue;
-      const session = sessionName(own.find(p => p.program?.agent));
-      if (session) {
-        if (session !== tab.name) out.push({ id: tab.id, name: session });
-      } else if (!tab.named && lead) {
-        out.push({ id: tab.id, cwd: lead.cwd, machine: space.machine ?? null });
-      }
-    }
-  }
-  return out;
+// An unnamed tab shows its agent's session name, else its pane's folder name, else the space's
+// name or the tab's own. Nothing is sent back to Herdr: the name is display-only.
+export function tabDisplayName(tab, paneList, spaceName) {
+  const own = (paneList ?? []).filter(p => p.tab === tab.id);
+  const program = (own.find(p => p.program?.agent) ?? own[0])?.program;
+  if (tab.named) return /^tb\d+$/.test(tab.name) ? program?.name ?? "Terminal" : tab.name;
+  const session = sessionName(own.find(p => p.program?.agent));
+  if (session) return session;
+  const terminals = own.filter(p => p.terminal);
+  const lead = terminals.find(p => p.program?.agent && p.cwd) ?? terminals.find(p => p.focused && p.cwd) ?? terminals.find(p => p.cwd);
+  const folder = lead ? String(lead.cwd).replace(/\/+$/, "").split("/").pop() : null;
+  return folder || spaceName || tab.name;
 }
 
 // A tab-bar key: ←→ move to the neighbouring tab and wrap; ↩ and Space select the tab shown.
@@ -116,54 +84,9 @@ export default class Tabs extends View {
     this.keyboard = false;
     this.handle = cx.focus_handle();
     this.panels = this.demo ? {} : JSON.parse(localStorage.getItem("panels") ?? "{}");
+    if (checking()) return;
     // A ring comes from is_focused(), and the shell redraws only on notify or reload.
-    cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
-    // A tab made without a name (+ menu's Terminal, ctrl-shift-t, New space) would be called "1"
-    // everywhere else (Go to, agents); it takes its agent's session name, else its folder's name.
-    this.naming = new Map();
-    try { this.owned = JSON.parse(localStorage.getItem("tab-names") ?? "{}"); } catch {}
-    if (!this.owned || typeof this.owned !== "object") this.owned = {};
-    if (!this.demo) cx.timer.every(NAME_WATCH_MS, () => this.nameTabs());
-  }
-
-  nameTabs() {
-    const now = Date.now();
-    const list = spaces();
-    for (const target of tabTargets(list, panes(), this.owned)) {
-      const key = `${target.id}|${target.name ?? target.cwd}`;
-      if (now < (this.naming.get(key) ?? 0)) continue;
-      this.naming.set(key, now + NAME_RETRY_MS);
-      if (target.name) this.rename(target.id, target.name);
-      else this.nameAfterFolder(target);
-    }
-    const alive = new Set(list.flatMap(s => s.tabs.map(t => t.id)));
-    if (Object.keys(this.owned).some(id => !alive.has(id))) {
-      this.owned = Object.fromEntries(Object.entries(this.owned).filter(([id]) => alive.has(id)));
-      this.saveOwned();
-    }
-  }
-
-  rename(id, name) {
-    run("tab.rename", { id, name });
-    this.owned[id] = name;
-    this.saveOwned();
-  }
-
-  saveOwned() {
-    try { localStorage.setItem("tab-names", JSON.stringify(this.owned)); } catch {}
-  }
-
-  async nameAfterFolder({ id, cwd, machine }) {
-    let top = null;
-    try {
-      const result = await exec("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { on: machine });
-      if (result.code === 0) top = String(result.stdout ?? "").trim() || null;
-    } catch {}
-    const name = tabFolderName(cwd, top, machine ? null : home());
-    // Other tabs may have been named while git ran, by this pass or by someone.
-    const list = spaces();
-    const tab = list.flatMap(s => s.tabs).find(t => t.id === id);
-    if (name && tab && !tab.named) this.rename(id, freeName(name, takenNames(list, id, this.owned)));
+    this.focusTimer = visibleEvery(cx, FOCUS_WATCH_MS, (tickCx) => this.watchFocus(tickCx), () => window()?.visible ?? true);
   }
 
   focusKey() {
@@ -219,19 +142,14 @@ export default class Tabs extends View {
       .on_mouse_down("left", stop).on_click(action).child(label);
     const item = (c, i) => {
       const program = paneList.find(p => p.tab === c.id && p.program?.agent)?.program ?? paneList.find(p => p.tab === c.id)?.program;
-      // An unnamed tab shows its agent's session name (the terminal title Claude Code sets),
-      // else its space's name, not its position.
-      const lead = paneList.find(p => p.tab === c.id && p.program?.agent) ?? paneList.find(p => p.tab === c.id && p.focused);
-      const live = (lead?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-      const telling = live && !/^[~/]/.test(live) && !live.includes("@") && live !== program?.name;
-      const name = !c.named ? (telling ? live : space?.name || c.name) : /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
+      const name = tabDisplayName(c, paneList, space?.name);
       return h_flex().id(`tab-${c.id}`).h(26).px(9).gap(6).rounded(8).items_center().flex_none().text_size(12).font_family("Nunito").font_weight(c.active ? 700 : 600)
         .relative().border(1).border_color(c.active ? k.line : CLEAR).bg(c.active ? k.surface : CLEAR).text_color(c.active ? k.text : k.t2)
         .when(c.active, el => el.shadow_sm())
         .when(focusedAt(i), el => el.border(2).border_color(k.accent))
         .role("tab").aria_selected(Boolean(c.active))
         .when(!c.active, el => el.hover(s => s.bg(k.hover)))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.keyboard = false; this.at = i; this.pressed = i; if (!this.demo && e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.keyboard = false; this.at = i; this.pressed = i; })
         .on_mouse_up("left", () => {
           if (this.demo) return;
           const from = this.pressed; this.pressed = null;
