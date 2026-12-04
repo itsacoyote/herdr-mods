@@ -45,7 +45,8 @@ Herdr's own `main` window with one extra column on the right: a Markdown note fo
 - **Herdr edits this layout file.** Once installed it is a personal layout, so Herdr docks any installed mod whose `place` is not `"none"` into it by writing a new block into `layouts/session-notes.json` (seen with a `place: "right"` mod installed before this layout). That is why `session-notes` itself uses `"place": "none"`.
 - **`corners` only work on rows, columns and stacks.** The notes area is a `column` around the `block` so the Pane gaps option can round it like the Files panel.
 - **Props choose the storage file.** With no props, notes live in `~/.config/herdr-app/data/session-notes/store.json`. Adding props to the block moves storage to `store-<hash>.json` and every existing note seems to disappear.
-- **Notes are plain text** in that file. Don't keep secrets in them.
+- **Notes are plain text** in that file. Don't keep secrets in them. If you sync `~/.config` to a dotfiles repo, exclude `herdr-app/data/`.
+- **Notes of a removed or renamed remote machine stay** in `store.json`: pruning only deletes notes of machines Herdr still lists. Delete those entries by hand.
 - **One editor state, built in `init`, never in `render`.** A tab switch swaps its text with `set_value`, which does not fire `change`. A theme change rebuilds the state, because syntax colors are fixed when it is made.
 - **The editor needs `focus()`** to receive typing; clicking the column and the `"focus"` command call it.
 - **Don't handle `pane.go` keys in the mod.** Herdr already moves focus out of a focusable mod with them; a second handler moves two panes per press.

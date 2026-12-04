@@ -96,7 +96,7 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 1. If the layout is shown, switch away first with the key bound to `layout.switch`.
 2. Delete the copied mod folders and the layout file.
 3. Remove the keys you merged from the item's `keys.json`.
-4. Delete `~/.config/herdr-app/data/<name>/` to remove what the mod stored.
+4. For each mod folder you deleted in step 2, delete `~/.config/herdr-app/data/<new-name>/` (the installed name, not the item's original name) to remove what that mod stored.
 
 ## Notes
 
