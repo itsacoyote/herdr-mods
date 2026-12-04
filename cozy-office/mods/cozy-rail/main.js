@@ -44,11 +44,6 @@ export function faceIndex(key) {
   return h % FACES;
 }
 
-// Where a terminal's program runs now; the recorded cwd is only where the terminal opened.
-export function cwdOf(t) {
-  return t?.foreground?.cwd || t?.cwd || null;
-}
-
 function agentName(a) {
   const live = String(a.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
   if (live && !/^[~/]/.test(live) && !live.includes("@") && live !== a.program?.name) return live;
@@ -108,8 +103,8 @@ export function railTree(rows, list) {
   const labels = tileLabels(rows.map((row) => row.space.name));
   return rows.map((row, index) => {
     const s = row.space;
-    return { id: s.id, space: s, tab: null, crew: list.filter((a) => a.space === s.id), active: s.active,
-      name: { key: null, rest: s.name }, short: labels[index], row };
+    return { id: s.id, space: s, crew: list.filter((a) => a.space === s.id), active: s.active,
+      name: { rest: s.name }, short: labels[index], row };
   });
 }
 
@@ -198,7 +193,6 @@ export default class CozyRail extends View {
   select(entry) {
     if (this.demo) return;
     run("space.select", { id: entry.space.id });
-    if (entry.tab) run("tab.select", { id: entry.tab.id });
   }
 
   render() {
@@ -223,17 +217,15 @@ export default class CozyRail extends View {
     const tipOf = (entry) => {
       const idle = entry.row?.idle ?? [];
       const who = crewOf(entry.space.id, entry.row?.mine ?? [], entry.crew).tip;
-      return [entry.name.key ? `${entry.name.key} ${entry.name.rest ?? ""}`.trim() : entry.name.rest, who,
+      return [entry.name.rest, who,
         idle.length ? `${idle.length} idle shell${idle.length === 1 ? "" : "s"} · ${quiet(Math.max(...idle))}` : null]
         .filter(Boolean).join(" · ");
     };
     const ring = (entry) => (entry.row?.idle?.length ?? 0) > 0
       ? div().size(8).flex_none().rounded(4).border(1.5).border_color(t.muted) : null;
     const spaceLabel = (entry) => h_flex().flex_1().min_w(0).gap(6).items_center()
-      .when(Boolean(entry.name.key), (el) => el.child(div().flex_none().px(5).py(1).rounded(5).bg(t.line)
-        .text_size(10).font_family("Geist Mono").font_weight(600).text_color(t.muted).child(entry.name.key)))
       .child(div().min_w(0).truncate().text_size(13).font_family("Nunito").font_weight(800).text_color(t.text)
-        .child(entry.name.rest ?? entry.name.key ?? entry.short ?? "?"));
+        .child(entry.name.rest ?? entry.short ?? "?"));
     const spaceRow = (entry) => h_flex().id(`rail-${entry.id}`).relative().h(28).flex_none().ml(8).mr(6).pl(10).pr(8)
       .gap(6).items_center().rounded(8).cursor_pointer()
       .when(entry.active, (el) => el.bg(shownFrame(wide, tone).bg))
@@ -292,7 +284,7 @@ export default class CozyRail extends View {
       .children(order.flatMap((entry) => [spaceRow(entry), ...crewInOrder(entry.crew).map((a) => agentRow(entry, a))]));
   }
 
-  // props().role "buttons": the rail's bottom copy, below the Claude accounts block.
+  // props().role "buttons": the rail's bottom copy.
   buttons() {
     this.drawnFocus = this.focusKey();
     const t = TOKENS[appearance()];
