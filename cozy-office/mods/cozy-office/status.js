@@ -30,13 +30,18 @@ export function observe(state, agents, now) {
 }
 
 export function takeRunnable(state, { visible, now }) {
-  let inflight = state.inflight;
-  if (inflight && now - inflight.startedAt >= INFLIGHT_MS) inflight = null;
-  const idle = { state: { ...state, inflight }, scan: null };
+  let { inflight, agents } = state;
+  if (inflight && now - inflight.startedAt >= INFLIGHT_MS) {
+    const entry = agents[inflight.address];
+    if (entry?.key === inflight.key) agents = { ...agents, [inflight.address]: { ...entry, pending: true } };
+    inflight = null;
+  }
+  state = { ...state, agents, inflight };
+  const idle = { state, scan: null };
   if (inflight || !visible) return idle;
 
   let oldest = null;
-  for (const [address, entry] of Object.entries(state.agents)) {
+  for (const [address, entry] of Object.entries(agents)) {
     if (!entry.pending || now - entry.changedAt < DEBOUNCE_MS) continue;
     if (!oldest || entry.changedAt < oldest.entry.changedAt) oldest = { address, entry };
   }
@@ -45,7 +50,7 @@ export function takeRunnable(state, { visible, now }) {
   const scan = { address: oldest.address, key: oldest.entry.key };
   return {
     state: {
-      agents: { ...state.agents, [oldest.address]: { ...oldest.entry, pending: false } },
+      agents: { ...agents, [oldest.address]: { ...oldest.entry, pending: false } },
       inflight: { ...scan, startedAt: now },
     },
     scan,
@@ -68,4 +73,17 @@ export function finish(state, scan, result) {
 export function resultFor(state, address) {
   const entry = state.agents[address];
   return entry ? entry.result : null;
+}
+
+// Ms until a view must render again: the soonest debounce end or the in-flight expiry; null when neither is waiting.
+export function wakeDelay(state, now) {
+  let soonest = null;
+  const consider = (remaining) => {
+    if (remaining > 0 && (soonest === null || remaining < soonest)) soonest = remaining;
+  };
+  for (const entry of Object.values(state.agents)) {
+    if (entry.pending) consider(entry.changedAt + DEBOUNCE_MS - now);
+  }
+  if (state.inflight) consider(state.inflight.startedAt + INFLIGHT_MS - now);
+  return soonest;
 }

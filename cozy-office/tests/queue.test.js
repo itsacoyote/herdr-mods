@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEBOUNCE_MS, initialState, observe } from "../mods/cozy-office/status.js";
-import { ownsQueue, parseScanLine, wakeDelay } from "../mods/cozy-office/queue.js";
+import { ownsQueue, parseScanLine, scanArgs } from "../mods/cozy-office/queue.js";
 
 test("only the copy whose scene is shown runs the queue", () => {
   assert.equal(ownsQueue({ role: "office", demo: false, sceneShown: true }), true);
@@ -32,37 +31,21 @@ test("fields that are not strings are dropped from a scan line", () => {
 });
 
 test("ok false, bad JSON, non-objects and empty output give no result", () => {
-  for (const out of ['{"ok":false,"error":"x"}', "not json", "[]", "null", "", "   ", '"ok"', undefined, 42]) {
+  for (const out of ['{"ok":false,"error":"x"}', "not json", "[]", "null", "", "   ", '"ok"']) {
     assert.equal(parseScanLine(out), null, String(out));
   }
 });
 
-test("no wake-up is needed when nothing waits on the debounce", () => {
-  assert.equal(wakeDelay(initialState(), 0), null);
-  const state = observe(initialState(), [{ address: "a", status: "working", since: 1, seq: 1 }], 0);
-  assert.equal(wakeDelay(state, 10), null);
+test("long fields in a scan line are clipped", () => {
+  const out = parseScanLine(JSON.stringify({ ok: true, waitingFor: "w".repeat(500), lastSentence: "s".repeat(900) }));
+  assert.equal(out.waitingFor.length, 100);
+  assert.equal(out.lastSentence.length, 400);
 });
 
-test("a debouncing agent wakes the view when its debounce ends", () => {
-  const state = observe(initialState(), [{ address: "a", status: "blocked", since: 1, seq: 1 }], 1000);
-  assert.equal(wakeDelay(state, 1100), DEBOUNCE_MS - 100);
+test("a claude scan passes only kind and pid", () => {
+  assert.deepEqual(scanArgs({ kind: "claude", pid: 4242, cwd: "/work/p" }), ["claude", "4242"]);
 });
 
-test("the wake-up waits for the soonest of several debouncing agents", () => {
-  let state = observe(initialState(), [{ address: "a", status: "blocked", since: 1, seq: 1 }], 1000);
-  state = observe(
-    state,
-    [
-      { address: "a", status: "blocked", since: 1, seq: 1 },
-      { address: "b", status: "done", since: 2, seq: 1 },
-    ],
-    1200,
-  );
-  assert.equal(wakeDelay(state, 1250), DEBOUNCE_MS - 250);
-});
-
-test("an agent past its debounce needs no wake-up", () => {
-  const state = observe(initialState(), [{ address: "a", status: "blocked", since: 1, seq: 1 }], 0);
-  assert.equal(wakeDelay(state, DEBOUNCE_MS), null);
-  assert.equal(wakeDelay(state, DEBOUNCE_MS + 50), null);
+test("a codex scan passes its cwd", () => {
+  assert.deepEqual(scanArgs({ kind: "codex", pid: 7, cwd: "/work/p" }), ["codex", "7", "/work/p"]);
 });

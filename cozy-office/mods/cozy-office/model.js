@@ -1,7 +1,9 @@
 const KINDS = { "claude-code": "claude", claude: "claude", codex: "codex" };
 
+const kindFor = (key) => (Object.hasOwn(KINDS, key) ? KINDS[key] : null);
+
 function kindOf(agent) {
-  return KINDS[agent.app] ?? KINDS[agent.program?.key] ?? null;
+  return kindFor(agent.app) ?? kindFor(agent.program?.key);
 }
 
 export function scanPlan(agent, terminals) {
@@ -11,7 +13,9 @@ export function scanPlan(agent, terminals) {
   const terminal = terminals.find((candidate) => candidate.address === agent.address);
   const pid = terminal?.foreground?.pid;
   if (!Number.isInteger(pid)) return null;
-  return { kind, pid, cwd: terminal.foreground.cwd ?? terminal.cwd };
+  const cwd = terminal.foreground.cwd ?? terminal.cwd;
+  if (kind === "codex" && !cwd) return null;
+  return { kind, pid, cwd };
 }
 
 export function officeState(agent, scan) {

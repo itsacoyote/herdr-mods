@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { scanArgs } from "../mods/cozy-office/queue.js";
+import { scanPlan } from "../mods/cozy-office/model.js";
 
 const scanPath = fileURLToPath(new URL("../mods/cozy-office/scan.sh", import.meta.url));
 const CWD = "/work/my-proj";
@@ -337,4 +339,16 @@ test("a codex turn that started after the last completed one reports a null sent
   const pathPrefix = fakePs(fx, 'echo "01:30"');
   const out = parse(run(fx, ["codex", "4242", CWD], { pathPrefix }));
   assert.deepEqual(out, { ok: true, waitingFor: null, lastSentence: null });
+});
+
+test("the scan plan of a claude agent runs through scan.sh as the script expects", (t) => {
+  const fx = fixture(t);
+  writeRecord(fx.root, 4242, { status: "waiting", waitingFor: "permission prompt" });
+  const agent = { address: "a1", app: "claude-code", program: { key: "claude" } };
+  const terminals = [{ address: "a1", cwd: CWD, foreground: { pid: 4242, cwd: CWD } }];
+  const result = run(fx, scanArgs(scanPlan(agent, terminals)));
+  assert.equal(result.status, 0, result.stderr);
+  const out = parse(result);
+  assert.equal(out.ok, true);
+  assert.equal(out.waitingFor, "permission prompt");
 });

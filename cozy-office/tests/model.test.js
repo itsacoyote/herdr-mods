@@ -88,6 +88,16 @@ test("a codex agent's scan plan carries its terminal cwd", () => {
   assert.equal(scanPlan(codex, [terminal({ foreground: { pid: 1 } })]).cwd, "/home/me/own");
 });
 
+test("a codex agent without a cwd has no scan plan", () => {
+  const codex = agent({ app: "codex", program: { key: "codex" } });
+  assert.equal(scanPlan(codex, [terminal({ cwd: undefined, foreground: { pid: 1 } })]), null);
+});
+
+test("an app named constructor has no scan plan", () => {
+  assert.equal(scanPlan(agent({ app: "constructor", program: {} }), [terminal()]), null);
+  assert.equal(scanPlan(agent({ app: null, program: { key: "toString" } }), [terminal()]), null);
+});
+
 test("a blocked codex agent is needs", () => {
   const codex = agent({ app: "codex", program: { key: "codex" }, status: "blocked" });
   assert.equal(officeState(codex, null), "needs");

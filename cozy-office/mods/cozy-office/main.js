@@ -7,15 +7,15 @@ import { v_flex, h_flex } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
 import { demoModel, demoFocus } from "./demo.js";
 import { bubbleText, officeState, pruneMarks, scanPlan } from "./model.js";
-import { INFLIGHT_MS, initialState, observe, takeRunnable, finish, resultFor } from "./status.js";
-import { ownsQueue, parseScanLine, wakeDelay } from "./queue.js";
+import { initialState, observe, takeRunnable, finish, resultFor, wakeDelay } from "./status.js";
+import { ownsQueue, parseScanLine, scanArgs } from "./queue.js";
 import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
   showPlace, anchoredResize, halfOf,
   originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowLive, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, appHome, window } from "herdr";
+import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, appHome, window as herdrWindow } from "herdr";
 
 const INK_TONES = {
   light: {
@@ -135,21 +135,14 @@ function agentName(a) {
   return a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.program?.name ?? a.address;
 }
 
-// Module memory is shared by every copy (the PiP copy is replaced on move and resize), so the scan
-// state lives here, not on a view. scanAt/waking: at most one scan task and one debounce wake-up.
-// A copy that closes mid-scan cancels the task, so scanAt expires like status.js's inflight.
-const QUEUES = {
-  live: { state: initialState(), scanAt: null, waking: false },
-  demo: { state: initialState(), scanAt: null, waking: false },
-};
-const queueFor = (demo) => QUEUES[demo ? "demo" : "live"];
-const SCAN_TIMEOUT_MS = 5000;
+// Module-level: every view copy shares it; the PiP copy is replaced on move/resize.
+const store = { state: initialState(), rev: 0 };
 
 async function scanOnce(plan) {
   try {
-    const args = [`${appHome()}/mods/cozy-office/scan.sh`, plan.kind, String(plan.pid)];
-    if (plan.cwd) args.push(plan.cwd);
-    const out = await exec("sh", args, { timeout: SCAN_TIMEOUT_MS });
+    const home = appHome();
+    if (typeof home !== "string" || !home.startsWith("/")) return null;
+    const out = await exec("sh", [`${home}/mods/cozy-office/scan.sh`, ...scanArgs(plan)], { timeout: 5000 });
     return out.code === 0 ? parseScanLine(out.stdout) : null;
   } catch {
     return null;
@@ -201,6 +194,8 @@ export default class CozyOffice extends View {
     this.k = 1;
     this.geo = geometry(1);
     this.notice = null;
+    this.waking = false;
+    this.drawnRev = store.rev;
     this.sel = null;
     this.selIndex = 0;
     // The preview can open framed on one demo person (build-layout.py --focus <id>).
@@ -334,7 +329,6 @@ export default class CozyOffice extends View {
     this.seen = strings(shared(SEEN_SHARED)) ?? this.seen;
     this.pruneSeen();
     const seen = new Set(this.seen);
-    const store = queueFor(false);
     const items = agents().map((agent) => agentItem(agent, resultFor(store.state, agent.address))).filter((item) => !(item.group === "done" && seen.has(item.ackKey)));
 
     const byDate = (direction) => (a, b) => {
@@ -395,6 +389,7 @@ export default class CozyOffice extends View {
     if (this.role === "pip") this.pipTick(cx);
     else this.ensurePip();
     if (this.focusKey() !== this.drawnFocus) cx.notify();
+    if (this.sceneShown() && store.rev !== this.drawnRev) cx.notify();
     const noticeAct = shared(NOTICE_ACT_KEY);
     if (noticeAct?.token && noticeAct.token !== this.lastNoticeAct) {
       this.lastNoticeAct = noticeAct.token;
@@ -1113,7 +1108,6 @@ export default class CozyOffice extends View {
 
   pumpQueue(cx) {
     if (!ownsQueue({ role: this.role, demo: this.demo, sceneShown: this.sceneShown() })) return;
-    const store = queueFor(false);
     const list = agents();
     const terms = terminals();
     const plans = new Map();
@@ -1124,33 +1118,30 @@ export default class CozyOffice extends View {
     const now = Date.now();
     store.state = observe(store.state, list.filter((agent) => plans.has(agent.address)), now);
 
-    if (store.scanAt === null || now - store.scanAt >= INFLIGHT_MS) {
-      const next = takeRunnable(store.state, { visible: window()?.visible !== false, now });
-      store.state = next.state;
-      if (next.scan) {
-        const { scan } = next;
-        const plan = plans.get(scan.address);
-        store.scanAt = now;
-        cx.timer.after(0, (acx) => acx.spawn(async (scx) => {
-          const result = await scanOnce(plan);
-          store.state = finish(store.state, scan, result).state;
-          store.scanAt = null;
-          scx.notify();
-        }));
-      }
+    const { state, scan } = takeRunnable(store.state, { visible: herdrWindow()?.visible !== false, now });
+    store.state = state;
+    if (scan) {
+      const plan = plans.get(scan.address);
+      cx.timer.after(0, (acx) => acx.spawn(async (scx) => {
+        const result = await scanOnce(plan);
+        store.state = finish(store.state, scan, result).state;
+        store.rev += 1;
+        scx.notify();
+      }));
     }
 
     const delay = wakeDelay(store.state, now);
-    if (delay !== null && !store.waking) {
-      store.waking = true;
+    if (delay !== null && !this.waking) {
+      this.waking = true;
       cx.timer.after(delay, (later) => {
-        store.waking = false;
+        this.waking = false;
         later.notify();
       });
     }
   }
 
   render(cx) {
+    this.drawnRev = store.rev;
     this.pumpQueue(cx);
     if (this.role === "pip") return this.pipView(cx);
     if (this.role === "strip") return this.strip();

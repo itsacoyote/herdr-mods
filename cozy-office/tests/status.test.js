@@ -8,6 +8,7 @@ import {
   takeRunnable,
   finish,
   resultFor,
+  wakeDelay,
 } from "../mods/cozy-office/status.js";
 
 const agent = (address, status, since = 1000, seq = 1) => ({ address, status, since, seq });
@@ -75,7 +76,9 @@ test("an in-flight scan older than its timeout is abandoned and the queue moves 
   const early = ready(first.state, DEBOUNCE_MS + INFLIGHT_MS - 1);
   assert.equal(early.scan, null);
   const late = ready(early.state, DEBOUNCE_MS + INFLIGHT_MS);
-  assert.equal(late.scan.address, "b");
+  assert.equal(late.scan.address, "a");
+  const next = ready(finish(late.state, late.scan, null).state, DEBOUNCE_MS + INFLIGHT_MS);
+  assert.equal(next.scan.address, "b");
 });
 
 test("a result cached for an earlier state is not returned after the status changes", () => {
@@ -160,4 +163,56 @@ test("an agent that leaves the list is dropped from pending and cache", () => {
   assert.equal(ready(state, 5000).scan, null);
   state = observe(state, [agent("a", "blocked")], 6000);
   assert.equal(resultFor(state, "a"), null);
+});
+
+test("no wake-up is needed when nothing waits on the debounce", () => {
+  assert.equal(wakeDelay(initialState(), 0), null);
+  const state = observe(initialState(), [{ address: "a", status: "working", since: 1, seq: 1 }], 0);
+  assert.equal(wakeDelay(state, 10), null);
+});
+
+test("a debouncing agent wakes the view when its debounce ends", () => {
+  const state = observe(initialState(), [{ address: "a", status: "blocked", since: 1, seq: 1 }], 1000);
+  assert.equal(wakeDelay(state, 1100), DEBOUNCE_MS - 100);
+});
+
+test("the wake-up waits for the soonest of several debouncing agents", () => {
+  let state = observe(initialState(), [{ address: "a", status: "blocked", since: 1, seq: 1 }], 1000);
+  state = observe(
+    state,
+    [
+      { address: "a", status: "blocked", since: 1, seq: 1 },
+      { address: "b", status: "done", since: 2, seq: 1 },
+    ],
+    1200,
+  );
+  assert.equal(wakeDelay(state, 1250), DEBOUNCE_MS - 250);
+});
+
+test("an agent past its debounce needs no wake-up", () => {
+  const state = observe(initialState(), [{ address: "a", status: "blocked", since: 1, seq: 1 }], 0);
+  assert.equal(wakeDelay(state, DEBOUNCE_MS), null);
+  assert.equal(wakeDelay(state, DEBOUNCE_MS + 50), null);
+});
+
+test("an in-flight scan wakes the view when it expires", () => {
+  const state = observe(initialState(), [agent("a", "blocked")], 0);
+  const run = ready(state, DEBOUNCE_MS);
+  assert.equal(wakeDelay(run.state, DEBOUNCE_MS + 1000), INFLIGHT_MS - 1000);
+  assert.equal(wakeDelay(run.state, DEBOUNCE_MS + INFLIGHT_MS), null);
+});
+
+test("an expired in-flight scan is queued again when the status is unchanged", () => {
+  const state = observe(initialState(), [agent("a", "blocked")], 0);
+  const first = ready(state, DEBOUNCE_MS);
+  const again = ready(first.state, DEBOUNCE_MS + INFLIGHT_MS);
+  assert.deepEqual(again.scan, first.scan);
+});
+
+test("an expired in-flight scan is not queued again after the status changed", () => {
+  let state = observe(initialState(), [agent("a", "blocked")], 0);
+  const first = ready(state, DEBOUNCE_MS);
+  state = observe(first.state, [agent("a", "working", 2000)], DEBOUNCE_MS + 10);
+  const later = ready(state, DEBOUNCE_MS + INFLIGHT_MS);
+  assert.equal(later.scan, null);
 });
