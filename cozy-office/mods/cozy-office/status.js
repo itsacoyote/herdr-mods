@@ -1,12 +1,12 @@
 export const DEBOUNCE_MS = 400;
+// Exec timeout (5000) plus slack: a closing view copy cancels its scan task, so finish never runs.
 export const INFLIGHT_MS = 6000;
 
 export function initialState() {
   return { agents: {}, inflight: null };
 }
 
-// Key is the identity of the transcript to scan. done -> idle keeps `since`,
-// so the key (and any cached result) survives Herdr merely marking it seen.
+// done -> idle keeps `since`, so the key (and any cached result) survives Herdr merely marking it seen.
 const keyOf = ({ address, status, since, seq }) =>
   since != null ? `${address}|${since}` : `${address}|${status}|${seq}`;
 
@@ -32,19 +32,20 @@ export function observe(state, agents, now) {
 export function takeRunnable(state, { visible, now }) {
   let inflight = state.inflight;
   if (inflight && now - inflight.startedAt >= INFLIGHT_MS) inflight = null;
-  if (inflight || !visible) return { state: { ...state, inflight }, scan: null };
+  const idle = { state: { ...state, inflight }, scan: null };
+  if (inflight || !visible) return idle;
 
-  let pick = null;
+  let oldest = null;
   for (const [address, entry] of Object.entries(state.agents)) {
     if (!entry.pending || now - entry.changedAt < DEBOUNCE_MS) continue;
-    if (!pick || entry.changedAt < state.agents[pick].changedAt) pick = address;
+    if (!oldest || entry.changedAt < oldest.entry.changedAt) oldest = { address, entry };
   }
-  if (!pick) return { state: { ...state, inflight }, scan: null };
+  if (!oldest) return idle;
 
-  const scan = { address: pick, key: state.agents[pick].key };
+  const scan = { address: oldest.address, key: oldest.entry.key };
   return {
     state: {
-      agents: { ...state.agents, [pick]: { ...state.agents[pick], pending: false } },
+      agents: { ...state.agents, [oldest.address]: { ...oldest.entry, pending: false } },
       inflight: { ...scan, startedAt: now },
     },
     scan,
