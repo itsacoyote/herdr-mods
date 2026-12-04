@@ -1,0 +1,28 @@
+const KINDS = { "claude-code": "claude", claude: "claude", codex: "codex" };
+
+function kindOf(agent) {
+  return KINDS[agent.app] ?? KINDS[agent.program?.key] ?? null;
+}
+
+export function scanPlan(agent, terminals) {
+  if (String(agent.address).includes("/")) return null;
+  const kind = kindOf(agent);
+  if (!kind) return null;
+  const terminal = terminals.find((candidate) => candidate.address === agent.address);
+  const pid = terminal?.foreground?.pid;
+  if (!Number.isInteger(pid)) return null;
+  return { kind, pid, cwd: terminal.foreground.cwd ?? terminal.cwd };
+}
+
+export function officeState(agent, scan) {
+  if (agent.status === "blocked") {
+    return String(scan?.waitingFor ?? "").toLowerCase() === "permission prompt" ? "approve" : "needs";
+  }
+  return agent.status;
+}
+
+export function bubbleText(agent, scan) {
+  if (agent.status === "working") return agent.title;
+  const sentence = scan?.lastSentence;
+  return typeof sentence === "string" && sentence ? sentence : agent.title;
+}

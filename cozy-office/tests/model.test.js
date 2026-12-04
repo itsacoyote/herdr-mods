@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { bubbleText, officeState, scanPlan } from "../mods/cozy-office/model.js";
+
+const agent = (overrides = {}) => ({
+  address: "a1",
+  status: "working",
+  app: "claude-code",
+  program: { key: "claude" },
+  title: "Fix the build",
+  ...overrides,
+});
+const terminal = (overrides = {}) => ({
+  address: "a1",
+  cwd: "/home/me/own",
+  foreground: { pid: 4242, cwd: "/home/me/project", name: "claude" },
+  ...overrides,
+});
+
+test("a working agent is at a desk with its terminal title as the bubble", () => {
+  const working = agent();
+  const scan = { lastSentence: "ignored while working", waitingFor: "permission prompt" };
+  assert.equal(officeState(working, scan), "working");
+  assert.equal(bubbleText(working, scan), "Fix the build");
+});
+
+test("a blocked claude agent waiting for a permission prompt is approve", () => {
+  assert.equal(officeState(agent({ status: "blocked" }), { waitingFor: "permission prompt" }), "approve");
+});
+
+test("permission prompt matching ignores case", () => {
+  assert.equal(officeState(agent({ status: "blocked" }), { waitingFor: "Permission Prompt" }), "approve");
+});
+
+test("a blocked agent with any other waitingFor is needs", () => {
+  assert.equal(officeState(agent({ status: "blocked" }), { waitingFor: "user question" }), "needs");
+});
+
+test("a blocked agent with no scan result is needs with its title as the bubble", () => {
+  const blocked = agent({ status: "blocked" });
+  assert.equal(officeState(blocked, null), "needs");
+  assert.equal(officeState(blocked, undefined), "needs");
+  assert.equal(bubbleText(blocked, null), "Fix the build");
+});
+
+test("a done agent uses the scanned last sentence", () => {
+  const done = agent({ status: "done" });
+  assert.equal(officeState(done, { lastSentence: "All tests pass." }), "done");
+  assert.equal(bubbleText(done, { lastSentence: "All tests pass." }), "All tests pass.");
+});
+
+test("an empty last sentence falls back to the terminal title", () => {
+  const done = agent({ status: "done" });
+  assert.equal(bubbleText(done, { lastSentence: "" }), "Fix the build");
+  assert.equal(bubbleText(done, { lastSentence: 7 }), "Fix the build");
+});
+
+test("an idle agent is idle", () => {
+  assert.equal(officeState(agent({ status: "idle" }), null), "idle");
+});
+
+test("a claude agent's scan plan carries its foreground pid and cwd", () => {
+  assert.deepEqual(scanPlan(agent(), [terminal()]), { kind: "claude", pid: 4242, cwd: "/home/me/project" });
+});
+
+test("a remote agent has no scan plan", () => {
+  assert.equal(scanPlan(agent({ address: "host/a1" }), [terminal({ address: "host/a1" })]), null);
+});
+
+test("an agent with no matching terminal has no scan plan", () => {
+  assert.equal(scanPlan(agent(), [terminal({ address: "other" })]), null);
+});
+
+test("an agent whose terminal has no foreground pid has no scan plan", () => {
+  assert.equal(scanPlan(agent(), [terminal({ foreground: { cwd: "/x" } })]), null);
+  assert.equal(scanPlan(agent(), [terminal({ foreground: undefined })]), null);
+  assert.equal(scanPlan(agent(), [terminal({ foreground: { pid: "12" } })]), null);
+});
+
+test("an agent that is neither claude nor codex has no scan plan", () => {
+  assert.equal(scanPlan(agent({ app: "pi", program: { key: "pi" } }), [terminal()]), null);
+  assert.equal(scanPlan(agent({ app: null, program: {} }), [terminal()]), null);
+});
+
+test("a codex agent's scan plan carries its terminal cwd", () => {
+  const codex = agent({ app: "codex", program: { key: "codex" } });
+  assert.deepEqual(scanPlan(codex, [terminal()]), { kind: "codex", pid: 4242, cwd: "/home/me/project" });
+  assert.equal(scanPlan(codex, [terminal({ foreground: { pid: 1 } })]).cwd, "/home/me/own");
+});
+
+test("a blocked codex agent is needs", () => {
+  const codex = agent({ app: "codex", program: { key: "codex" }, status: "blocked" });
+  assert.equal(officeState(codex, null), "needs");
+});
