@@ -14,7 +14,7 @@ test("the strip does not reopen the PiP within the grace window after resuming",
 test("the strip reopens the PiP when the beat is stale after the grace window", () => {
   const resumedAt = 100000;
   const now = resumedAt + ALIVE + WATCH;
-  assert.equal(shouldReopenPip({ ...base, resumedAt, beatAt: resumedAt - 10, openedAt: 0, now }), true);
+  assert.equal(shouldReopenPip({ ...base, resumedAt, beatAt: now - ALIVE - WATCH - 1, openedAt: 0, now }), true);
 });
 
 test("the strip does not reopen the PiP while the beat is fresh", () => {
@@ -25,6 +25,11 @@ test("the strip does not reopen a PiP opened less than aliveMs ago that has not 
   assert.equal(shouldReopenPip({ ...base, openedAt: base.now - ALIVE + 1, beatAt: 0 }), false);
 });
 
+test("the strip does not reopen the PiP while its beat is younger than aliveMs + watchMs", () => {
+  assert.equal(shouldReopenPip({ ...base, beatAt: base.now - ALIVE - 1, openedAt: 0 }), false);
+  assert.equal(shouldReopenPip({ ...base, beatAt: base.now - ALIVE - WATCH, openedAt: 0 }), false);
+});
+
 test("the strip reopens the PiP when neither a beat nor an open is recent", () => {
-  assert.equal(shouldReopenPip({ ...base, beatAt: base.now - ALIVE - 1, openedAt: base.now - ALIVE - 5 }), true);
+  assert.equal(shouldReopenPip({ ...base, beatAt: base.now - ALIVE - WATCH - 1, openedAt: base.now - ALIVE - 5 }), true);
 });

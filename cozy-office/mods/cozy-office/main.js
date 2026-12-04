@@ -832,7 +832,7 @@ export default class CozyOffice extends View {
   // A copy handed the keyboard ("office" or its spot) takes it once it is drawn: focus cannot change
   // during render, so a timer does it, and takeKeys lets only the first timer act.
   catchKeys(me, cx) {
-    if (!keysFor(me, this.demo) || this.catching) return;
+    if (checking() || !keysFor(me, this.demo) || this.catching) return;
     this.catching = true;
     cx.timer.after(50, (cx) => {
       this.catching = false;
