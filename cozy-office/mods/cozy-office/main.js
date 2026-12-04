@@ -13,9 +13,11 @@ import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
   showPlace, anchoredResize, halfOf,
-  originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowLive, PIP_EDGE, PIP_SETTLE_MS,
+  originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowTimes, PIP_ALIVE_MS, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, appHome, window as herdrWindow } from "herdr";
+import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, appHome, window as herdrWindow, checking } from "herdr";
+import { visibleEvery } from "./guard.js";
+import { shouldReopenPip } from "./pipgrace.js";
 
 const INK_TONES = {
   light: {
@@ -46,6 +48,8 @@ const NOTICE_KEY = "cozy-office.notice";
 const NOTICE_ACT_KEY = "cozy-office.notice-act";
 const FONT = "Nunito";
 const FOCUS_WATCH_MS = 100;
+const GUARD_WATCH_MS = 2000;
+const windowShown = () => herdrWindow()?.visible !== false;
 const SEEN_KEY = "pulse.seen";
 // localStorage is per mod copy, so the office and its PiP copy share their marks through shared().
 const SEEN_SHARED = "cozy-office.seen";
@@ -176,13 +180,18 @@ export default class CozyOffice extends View {
   init(_props, cx) {
     this.role = props()?.role ?? "office";
     this.demo = Boolean(props()?.demo);
+    this.resumedAt = 0;
     if (this.role === "strip") {
+      if (checking()) return;
       // The office shows only as the PiP window, which this copy keeps open. shared() outlives the
       // app, and a PiP turned off by an older version would leave no window, so it is turned on here.
       setPip(true, this.demo);
       // A preview picture can ask for the window's size and a person framed in it.
       if (this.demo && props()?.size) setPipSize(props().size, true);
-      cx.timer.every(200, () => this.ensurePip());
+      visibleEvery(cx, 200, () => this.ensurePip(), windowShown, {
+        watchMs: GUARD_WATCH_MS,
+        onResume: () => { this.resumedAt = Date.now(); },
+      });
       this.ensurePip();
       return;
     }
@@ -237,6 +246,7 @@ export default class CozyOffice extends View {
       if (hand) this.look = hand.look;
       pipBeat(this.demo, Date.now());
     }
+    if (checking()) return;
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -278,7 +288,13 @@ export default class CozyOffice extends View {
       }
     });
     // Herdr's pane.go moves focus without notifying this view.
-    cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
+    visibleEvery(cx, FOCUS_WATCH_MS, (cx) => this.watchFocus(cx), windowShown, {
+      watchMs: GUARD_WATCH_MS,
+      onResume: (cx) => {
+        this.resumedAt = Date.now();
+        cx.notify();
+      },
+    });
   }
 
   // The block's measured height sets the legend's scale.
@@ -603,8 +619,8 @@ export default class CozyOffice extends View {
   // The office and the strip open the window when PiP is on and no window copy is alive.
   ensurePip(now = Date.now()) {
     if (this.role === "pip") return;
-    if (!pipOn(this.demo)) return;
-    if (pipWindowLive(this.demo, now)) return;
+    if (checking() || !pipOn(this.demo)) return;
+    if (!shouldReopenPip({ ...pipWindowTimes(this.demo), resumedAt: this.resumedAt, now, aliveMs: PIP_ALIVE_MS, watchMs: GUARD_WATCH_MS })) return;
     this.openPip(now);
   }
 
@@ -1107,7 +1123,7 @@ export default class CozyOffice extends View {
   }
 
   pumpQueue(cx) {
-    if (!ownsQueue({ role: this.role, demo: this.demo, sceneShown: this.sceneShown() })) return;
+    if (checking() || !ownsQueue({ role: this.role, demo: this.demo, sceneShown: this.sceneShown() })) return;
     const list = agents();
     const terms = terminals();
     const plans = new Map();
@@ -1118,7 +1134,7 @@ export default class CozyOffice extends View {
     const now = Date.now();
     store.state = observe(store.state, list.filter((agent) => plans.has(agent.address)), now);
 
-    const { state, scan } = takeRunnable(store.state, { visible: herdrWindow()?.visible !== false, now });
+    const { state, scan } = takeRunnable(store.state, { visible: windowShown(), now });
     store.state = state;
     if (scan) {
       const plan = plans.get(scan.address);

@@ -303,10 +303,9 @@ export function markPipOpened(demo = false, now = Date.now()) {
   windowOf(demo).opened = now;
 }
 
-/** True while a window copy is beating or has just been opened: another must not open one too. */
-export function pipWindowLive(demo = false, now = Date.now()) {
-  const win = windowOf(demo);
-  return now - win.beat < PIP_ALIVE_MS || now - win.opened < PIP_ALIVE_MS;
+export function pipWindowTimes(demo = false) {
+  const { beat, opened } = windowOf(demo);
+  return { beatAt: beat, openedAt: opened };
 }
 
 export function resetPipWindows() {
