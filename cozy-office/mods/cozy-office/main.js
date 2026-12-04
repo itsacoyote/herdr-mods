@@ -194,7 +194,7 @@ export default class CozyOffice extends View {
     this.k = 1;
     this.geo = geometry(1);
     this.notice = null;
-    this.waking = false;
+    this.wake = null;
     this.drawnRev = store.rev;
     this.sel = null;
     this.selIndex = 0;
@@ -1131,12 +1131,18 @@ export default class CozyOffice extends View {
     }
 
     const delay = wakeDelay(store.state, now);
-    if (delay !== null && !this.waking) {
-      this.waking = true;
-      cx.timer.after(delay, (later) => {
-        this.waking = false;
-        later.notify();
-      });
+    if (delay === null) {
+      this.wake?.task.cancel();
+      this.wake = null;
+    } else if (!this.wake || now + delay < this.wake.at) {
+      this.wake?.task.cancel();
+      this.wake = {
+        at: now + delay,
+        task: cx.timer.after(delay, (later) => {
+          this.wake = null;
+          later.notify();
+        }),
+      };
     }
   }
 
