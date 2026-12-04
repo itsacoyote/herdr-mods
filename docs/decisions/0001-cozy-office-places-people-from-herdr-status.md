@@ -36,7 +36,8 @@ for every agent in a Herdr terminal (OSC 7501), and Herdr re-renders a mod when 
 
 - Place people from `agents()` status only. No timer decides placement.
 - Run `scan.sh` for one agent, only when that agent's status changes to `blocked`, `done` or
-  `idle`, and once per non-working agent when the layout first renders. Scans run one at a time,
+  `idle`, and once per non-working agent when the layout first renders. `done`→`idle` with an
+  unchanged `since` reuses the `done` result: Herdr only marks the agent seen. Scans run one at a time,
   are held while the window is not visible, and a result is dropped if the agent's status changed
   again before it returned.
 - A scan reads only that session's record and the last 256 KB of its transcript. The
