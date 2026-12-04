@@ -2,6 +2,10 @@
 
 My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it) and a `preview.png`. You can install one by copying files into `~/.config/herdr-app/`.
 
+## Items
+
+- `cozy-office/`: a layout. Every Herdr agent is a person in a small office, placed by its status.
+
 ## Layout of an item
 
 A mod item:
@@ -76,7 +80,16 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
 4. If you renamed a mod, update the `mod` names inside the layout JSON.
 
-5. Switch to it. Press `ctrl-shift-l` to switch back.
+5. If the item has a `themes/` folder, copy each theme file the same way. Check that each name is free, as in step 2:
+
+   ```bash
+   ls ~/.config/herdr-app/themes/<theme>.json
+   cp -n <item>/themes/<theme>.json ~/.config/herdr-app/themes/<theme>.json
+   ```
+
+   Never overwrite an existing theme. If you renamed a theme, update `theme.light` and `theme.dark` in the layout JSON to match.
+
+6. Switch to it. Press `ctrl-shift-l` to switch back.
 
    ```bash
    herdr-app do layout.switch:<new-name>
@@ -85,7 +98,7 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 ## Remove
 
 1. If the layout is shown, switch away first with `ctrl-shift-l`.
-2. Delete the copied mod folders and the layout file.
+2. Delete the copied mod folders, the layout file and the copied theme files.
 3. Remove the keys you merged from the item's `keys.json`.
 
 ## Notes
