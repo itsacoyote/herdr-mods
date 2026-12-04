@@ -1,9 +1,9 @@
 // Cozy office: every Herdr agent is a person in the office, placed from agents() by status.
-// props().role: "cards" is the office, "strip" the button in the tab strip PiP leaves, "pip" the window
-// overlay (pip.js) the office and the strip open while PiP is on.
+// props().role: the office block by default, "strip" keeps the PiP window open, "pip" is that window
+// overlay (pip.js).
 
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
 import { demoModel, demoFocus } from "./demo.js";
 import { bubbleText, officeState, pruneMarks } from "./model.js";
@@ -17,17 +17,15 @@ import { run, settings, panes, agents, focused, nextCommand, props, shared, setS
 
 const INK_TONES = {
   light: {
-    bg: "#F6ECDC", chrome: "#F3E6D0", surface: "#FFF6E6", line: "#E3D2B8", edge: "#E8D9C2", rule: "#EADBC4",
-    t1: "#3B2E2A", t2: "#5E4C42", t3: "#8A7868", amber: "#E5B54F", amberInk: "#D9805F",
-    blue: "#7E9FC2", chipBg: "#FFFBF4",
+    surface: "#FFF6E6", line: "#E3D2B8", rule: "#EADBC4",
+    t1: "#3B2E2A", t2: "#5E4C42", t3: "#8A7868", amberInk: "#D9805F",
   },
   dark: {
-    bg: "#262433", chrome: "#2A2838", surface: "#302D40", line: "#49445E", edge: "#3E3A52", rule: "#3A3650",
-    t1: "#F1E8DA", t2: "#D8CFC2", t3: "#A9A2B8", amber: "#E5B54F", amberInk: "#E5B54F",
-    blue: "#8FB0D8", chipBg: "#383449",
+    surface: "#302D40", line: "#49445E", rule: "#3A3650",
+    t1: "#F1E8DA", t2: "#D8CFC2", t3: "#A9A2B8", amberInk: "#E5B54F",
   },
 };
-// Every INK lookup reads the theme shown now, so the strip button and legend follow light and dark.
+// Every INK lookup reads the theme shown now, so the legend and focus ring follow light and dark.
 const INK = new Proxy({}, { get: (_target, key) => INK_TONES[appearance()][key] });
 // cozy-office.<command> names the PiP answers (keys.json can bind them); the arrows are also ⌥ + arrow.
 const PIP_COMMANDS = {
@@ -36,36 +34,23 @@ const PIP_COMMANDS = {
 };
 const PIP_GRIP = 22;
 // The top grips' height: the PiP's chips start PIP_EDGE + MINI.chipTop = 11 px down the window.
-export const PIP_GRIP_TOP = 11;
+const PIP_GRIP_TOP = 11;
 // A window copy reopened for a grip drag that hears no pointer at all (the pointer was let go
 // while the window was being swapped) ends its drag after this long.
 const GRIP_QUIET_MS = 1500;
 // cozy-office.<command> names that zoom and pan the scene shown: the office, or the PiP while it is on.
-export const LOOK_COMMANDS = new Set(["zoom_in", "zoom_out", "zoom_reset", "pan_left", "pan_right", "pan_up", "pan_down"]);
-export const NOTICE_KEY = "cozy-office.notice";
-export const NOTICE_ACT_KEY = "cozy-office.notice-act";
-// Band, chip ink and dot per lane.
-const TONE = {
-  needs: { band: "#fbe4de", ink: "#a84a40", dot: "#e07a6f", label: "Needs you" },
-  working: { band: "#eef3fa", ink: "#3a68a6", dot: "#6f9fd8", label: "Working" },
-  done: { band: "#e3f0e4", ink: "#41744c", dot: "#7fb88a", label: "Done" },
-};
-const GROUP_COLOR = { attention: TONE.needs.dot, working: TONE.working.dot, done: TONE.done.dot };
-const GROUP_TITLE = { attention: "Needs you", working: "Working", done: "Done" };
+const LOOK_COMMANDS = new Set(["zoom_in", "zoom_out", "zoom_reset", "pan_left", "pan_right", "pan_up", "pan_down"]);
+const NOTICE_KEY = "cozy-office.notice";
+const NOTICE_ACT_KEY = "cozy-office.notice-act";
 const FONT = "Nunito";
 const FOCUS_WATCH_MS = 100;
-const MAX_DONE = 5;
 const SEEN_KEY = "pulse.seen";
-const VIEWED_KEY = "pulse.viewed";
 // localStorage is per mod copy, so the office and its PiP copy share their marks through shared().
 const SEEN_SHARED = "cozy-office.seen";
-const VIEWED_SHARED = "cozy-office.viewed";
 const strings = (list) => (Array.isArray(list) ? list.filter((key) => typeof key === "string") : null);
 const UNDO_MS = 6000;
 const NONE = "\u0000none";
-const SHARED_KEY = "cozy-office";
-// The cards block's height at scale 1. geometry(k) gives every length and text size in the
-// strip at another height; the block measures itself and scales to it.
+// The block's height at scale 1; geometry(k) gives the legend's lengths and text sizes at another height.
 export const BASE_BLOCK_H = 276;
 export const BLOCK_H_MIN = 240, BLOCK_H_MAX = 420;
 // Hairlines land on the half-pixel grid; a 1 px border stays 1.
@@ -73,41 +58,19 @@ const half = (value) => Math.round(value * 2) / 2;
 
 export function geometry(k = 1) {
   const s = (value) => half(value * k);
-  const CARD_W = s(240), CARD_H = s(252), MORE_W = s(120);
-  const BAND_H = s(82), CHAR_SIZE = s(62), CHAR_TOP = s(18), CHAR_LEFT = s(154);
-  const PAD_X = s(20), GROUP_GAP = s(24), CARD_GAP = s(12), LANE_W = s(22);
-  const STRIP_TOP_PAD = s(12), STRIP_BOTTOM_PAD = s(12), LEGEND_H = s(24);
-  const BODY_PAD = s(12);
-  const STRIP_H = half(CARD_H + STRIP_BOTTOM_PAD);
   return {
-    k, CARD_W, CARD_H, MORE_W, BAND_H, CHAR_SIZE, CHAR_TOP, CHAR_LEFT,
-    PAD_X, GROUP_GAP, CARD_GAP, LANE_W,
-    STRIP_TOP_PAD, STRIP_BOTTOM_PAD, LEGEND_H, STRIP_H,
-    STRIP_BLOCK_H: half(STRIP_TOP_PAD + STRIP_H),
-    BODY_H: s(142), TOPIC_LINE: s(18), MSG_LINE: s(17), FOOT_H: s(14), TRAY_H: s(22),
-    TEXT_W: half(CARD_W - 4 - 2 * BODY_PAD),
-    BAND_PAD: s(6), BAND_RADIUS: s(12),
-    BUBBLE_PAD: s(8), BUBBLE_H: s(22), BUBBLE_RADIUS: s(11), BUBBLE_TAIL: s(3),
-    CARD_RADIUS: s(16), BODY_PT: s(9), BODY_PAD, BODY_PB: s(9), MSG_MT: s(5), MSG_SPINNER_MR: s(6),
-    TRAY_MB: s(4), TRAY_GAP: s(4), CHIP_H: s(18), CHIP_PAD: s(6), CHIP_RADIUS: s(6), FOOT_GAP: s(8),
-    DOT: s(8), MORE_GAP: s(4),
-    LEGEND_PAD: s(20), LEGEND_GAP: s(14), LEGEND_ITEM_GAP: s(5),
+    k, LEGEND_H: s(24), LEGEND_PAD: s(20), LEGEND_GAP: s(14), LEGEND_ITEM_GAP: s(5),
     KEYCAP_H: s(18), KEYCAP_PAD: s(4), KEYCAP_RADIUS: s(5),
-    TEXT: {
-      base: s(13), persona: s(11),
-      topic: s(13), message: s(12), chip: s(10), badge: s(10), foot: s(11),
-      groupCount: s(12), moreCount: s(18), moreLabel: s(11),
-      empty: s(13), legend: s(11), keycap: s(10),
-    },
+    TEXT: { base: s(13), legend: s(11), keycap: s(10) },
   };
 }
 
-// The block's measured height, clamped, is the strip's scale.
+// The block's measured height, clamped, is the scale.
 export function cardsScale(height) {
   return Math.max(BLOCK_H_MIN, Math.min(BLOCK_H_MAX, Math.round(height))) / BASE_BLOCK_H;
 }
 
-// Herdr measures a mod in on-screen px, which carry the app's zoom; the strip's lengths are
+// Herdr measures a mod in on-screen px, which carry the app's zoom; geometry's lengths are
 // written at zoom 1, so the measured height is divided back by it.
 export function zoomOf(s = settings()) {
   const z = Number(s?.zoom);
@@ -129,143 +92,6 @@ function sameViewport(a, b) {
   return a.width === b.width && a.height === b.height;
 }
 
-export const STRIP_H = geometry(1).STRIP_H;
-export const STRIP_BLOCK_H = geometry(1).STRIP_BLOCK_H;
-export const TEXT_W = geometry(1).TEXT_W;
-
-// A classic mouse wheel's notch is one card; a trackpad gathers WHEEL_STEP px per card, but the
-// first movement of a gesture takes one at once so a small nudge is not swallowed. Downward moves right.
-export const WHEEL_STEP = 60;
-export const WHEEL_GESTURE_GAP = 200;
-
-function stripStarts(widths) {
-  const starts = [];
-  let sum = 0;
-  for (const width of widths) {
-    starts.push(sum);
-    sum += width;
-  }
-  return starts;
-}
-
-// The farthest the strip can scroll: any further and the last card already touches the right edge.
-export function maxOffset(widths, viewportW) {
-  if (!Array.isArray(widths) || !widths.length) return 0;
-  const total = widths.reduce((sum, width) => sum + width, 0);
-  return Math.max(0, total - (viewportW > 0 ? viewportW : 0));
-}
-
-export function clampOffset(off, widths, viewportW) {
-  const value = Number.isFinite(off) ? off : 0;
-  return Math.max(0, Math.min(maxOffset(widths, viewportW), value));
-}
-
-// The card at the left edge: the first whose END passes the offset, with 1 px of rounding tolerance.
-export function leftIndexAt(off, widths) {
-  if (!Array.isArray(widths) || !widths.length) return 0;
-  const starts = stripStarts(widths);
-  for (let i = 0; i < widths.length; i += 1) {
-    if (starts[i] + widths[i] > off + 1) return i;
-  }
-  return widths.length - 1;
-}
-
-// The last card fully on screen: its END is within the right edge, with the same 1 px tolerance.
-export function rightIndexAt(off, widths, viewportW) {
-  if (!Array.isArray(widths) || !widths.length || !(viewportW > 0)) return -1;
-  const starts = stripStarts(widths);
-  const edge = off + viewportW + 1;
-  let last = -1;
-  for (let i = 0; i < widths.length; i += 1) {
-    if (starts[i] + widths[i] > edge) break;
-    last = i;
-  }
-  return last;
-}
-
-// Where centring `index` leaves the left edge; null while the viewport width is unknown.
-export function centeredOffset(index, widths, viewportW) {
-  if (!Array.isArray(widths) || !widths.length || !(viewportW > 0)) return null;
-  const at = Math.max(0, Math.min(widths.length - 1, index ?? 0));
-  const starts = stripStarts(widths);
-  return clampOffset(starts[at] + widths[at] / 2 - viewportW / 2, widths, viewportW);
-}
-
-// `state.off` is the strip's scroll position in px. A native sideways swipe moves that estimate by its
-// own delta; a wheel step asks the list to scroll to a card and sets the estimate to where the list
-// then puts it (it aligns a partly visible card to its nearest edge). `state.index` is the card at the
-// left edge only for the fallback when the viewport width is unknown.
-export function wheelStepFor(state, event, now, widths, viewportW) {
-  const list = Array.isArray(widths) ? widths : [];
-  const count = list.length;
-  const dx = event.delta?.x ?? 0;
-  const dy = event.delta?.y ?? 0;
-  const lines = event.delta_lines;
-  const lx = lines?.x ?? 0;
-  const ly = lines?.y ?? 0;
-  const phase = event.touch_phase;
-
-  const measured = count > 0 && viewportW > 0;
-  const starts = measured ? stripStarts(list) : null;
-  const off = measured ? clampOffset(state.off ?? 0, list, viewportW) : null;
-  const index = measured ? leftIndexAt(off, list) : Math.max(0, Math.min(count - 1, state.index ?? 0));
-
-  const settle = (acc, gesture, dir, step) => ({
-    state: {
-      ...state,
-      acc,
-      at: now,
-      gesture,
-      dir,
-      index: measured ? leftIndexAt(step.off, list) : step.index,
-      off: measured ? clampOffset(step.off, list, viewportW) : (state.off ?? 0),
-    },
-    target: step.target,
-  });
-  const still = { index, off, target: null };
-  const move = (forward) => {
-    if (!measured) {
-      if (forward < 0) return index > 0 ? { index: index - 1, off, target: index - 1 } : still;
-      if (index >= count - 1) return still;
-      const target = index + 1;
-      return { index: target, off, target };
-    }
-    if (forward < 0) {
-      if (off <= 1) return still;
-      const target = starts[index] < off - 1 ? index : index - 1;
-      if (target < 0) return still;
-      return { index: target, off: starts[target], target };
-    }
-    const right = rightIndexAt(off, list, viewportW);
-    if (right >= count - 1) return still;
-    const target = right + 1;
-    return { index: target, off: starts[target] + list[target] - viewportW, target };
-  };
-
-  if (phase === "ended" || phase === "cancelled") return settle(0, false, 0, still);
-  // Sideways-dominant travel is the native horizontal scroll: it already moved the content, so only
-  // the estimate follows it.
-  if ((lines && Math.abs(lx) > Math.abs(ly)) || Math.abs(dx) >= Math.abs(dy)) {
-    if (!measured) return { state: { ...state, index }, target: null };
-    const next = clampOffset(off - dx, list, viewportW);
-    return { state: { ...state, off: next, index: leftIndexAt(next, list) }, target: null };
-  }
-  if (lines && ly !== 0) {
-    // One notch, one card: a fast spin still asks for one card per event.
-    return settle(0, false, 0, move(ly < 0 ? 1 : -1));
-  }
-
-  const dir = dy < 0 ? 1 : -1;
-  // A new gesture, a pause, or a reversal takes a card at once; otherwise pixels accumulate.
-  const fresh = phase === "started" || !state.gesture || now - (state.at ?? 0) > WHEEL_GESTURE_GAP || dir !== state.dir;
-  if (fresh) return settle(0, true, dir, move(dir));
-
-  const total = (state.acc ?? 0) - dy;
-  if (Math.abs(total) < WHEEL_STEP) return settle(total, true, dir, still);
-  // At most one card per event: the rest of a flick is dropped rather than carried.
-  return settle(0, true, dir, move(total > 0 ? 1 : -1));
-}
-
 function clean(value) {
   if (typeof value !== "string") return null;
   const collapsed = value.trim().split(/\s+/).join(" ");
@@ -284,11 +110,6 @@ function fold(value) {
     const code = ch.codePointAt(0);
     return code < 0x300 || code > 0x36f;
   }).join("").toLowerCase();
-}
-
-export function filterGroups(groups, filter) {
-  if (!Array.isArray(filter) || !filter.length) return groups;
-  return groups.filter((group) => filter.includes(group.id));
 }
 
 function shortDuration(ms) {
@@ -312,6 +133,21 @@ function agentName(a) {
   return a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.program?.name ?? a.address;
 }
 
+function agentItem(agent) {
+  const sessionId = `agent:${agent.address}`;
+  return {
+    sessionId,
+    agent,
+    group: agent.status === "blocked" ? "attention" : agent.status === "working" ? "working" : "done",
+    state: officeState(agent, null),
+    title: clip(agentName(agent), 60) ?? agent.address,
+    say: bubbleText(agent, null),
+    since: agent.since,
+    place: clip(agent.space_name, 40),
+    terminal: agent.address,
+    ackKey: `${sessionId}+${agent.seq}`,
+  };
+}
 
 function keycap(label, k = 1) {
   const g = geometry(k);
@@ -322,7 +158,7 @@ function keycap(label, k = 1) {
 
 export default class CozyOffice extends View {
   init(_props, cx) {
-    this.role = props()?.role ?? "cards";
+    this.role = props()?.role ?? "office";
     this.demo = Boolean(props()?.demo);
     if (this.role === "strip") {
       // The office shows only as the PiP window, which this copy keeps open. shared() outlives the
@@ -337,9 +173,6 @@ export default class CozyOffice extends View {
     this.handle = cx.focus_handle();
     this.camFocus = false;
     this.stage = null;
-    this.showAllDoneInOffice = true;
-    this.scroll = VirtualListScrollHandle.new();
-    this.wheel = { acc: 0, index: 0, off: 0, at: 0, gesture: false, dir: 0 };
     this.lastNoticeAct = shared(NOTICE_ACT_KEY)?.token ?? null;
     this.blockHeight = null;
     this.k = 1;
@@ -358,16 +191,12 @@ export default class CozyOffice extends View {
     this.query = "";
     this.replyCursor = null;
     this.noticeAction = null;
-    this.showAllDone = false;
     this.showKeys = false;
     this.seen = this.loadSeen();
-    this.viewed = this.loadViewed();
     // Marks kept only in this copy's localStorage move to shared() before the PiP copy can save over them.
     if (this.role !== "pip" && !this.demo) {
       if (!strings(shared(SEEN_SHARED))) setShared(SEEN_SHARED, this.seen);
-      if (!strings(shared(VIEWED_SHARED))) setShared(VIEWED_SHARED, this.viewed);
     }
-    this.published = null;
     if (this.role === "pip") {
       // The window copy's own state: the app window size it last saw, the place it was opened at,
       // and the place a pointer last put it (kept here until it settles, then written to shared()).
@@ -434,7 +263,7 @@ export default class CozyOffice extends View {
     cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
   }
 
-  // The block's height is the strip row's, so the strip and its text scale with it.
+  // The block's measured height sets the legend's scale.
   sizeChanged(size, cx) {
     if (!(size.height > 0)) return;
     const z = zoomOf();
@@ -469,96 +298,32 @@ export default class CozyOffice extends View {
     } catch {}
   }
 
-  loadViewed() {
-    const common = strings(shared(VIEWED_SHARED));
-    if (common) return common;
-    try {
-      const raw = localStorage.getItem(VIEWED_KEY);
-      const list = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list.filter((key) => typeof key === "string") : [];
-    } catch {
-      return [];
-    }
-  }
-
-  // Whether a finished session was looked at. Herdr answers for any terminal it has a status for:
-  // "done" until someone looks at that terminal on any client, then "idle", the same word other
-  // layouts show. The local list answers only for sessions Herdr has no status for.
-  viewedOf(ackKey, terminal, list = agents()) {
-    const status = terminal ? list.find((entry) => entry.address === terminal)?.status : null;
-    if (status === "done") return false;
-    if (status === "idle") return true;
-    return this.viewed.includes(ackKey);
-  }
-
-  saveViewed() {
-    setShared(VIEWED_SHARED, this.viewed);
-    try {
-      localStorage.setItem(VIEWED_KEY, JSON.stringify(this.viewed));
-    } catch {}
-  }
-
   pruneSeen() {
-    const list = agents();
-    const seen = pruneMarks(this.seen, list);
-    if (seen !== this.seen) {
-      this.seen = seen;
-      this.saveSeen();
-    }
-    const viewed = pruneMarks(this.viewed, list);
-    if (viewed !== this.viewed) {
-      this.viewed = viewed;
-      this.saveViewed();
-    }
-  }
-
-  agentItem(a, list) {
-    const group = a.status === "blocked" ? "attention" : a.status === "working" ? "working" : "done";
-    const sessionId = `agent:${a.address}`;
-    const ackKey = `${sessionId}+${a.seq}`;
-    return {
-      sessionId,
-      agent: a,
-      group,
-      state: officeState(a, null),
-      title: clip(agentName(a), 60) ?? a.address,
-      topic: null,
-      say: bubbleText(a, null),
-      since: a.since,
-      sortDate: a.since,
-      place: clip(a.space_name, 40),
-      terminal: a.address,
-      charKey: a.address,
-      ackKey,
-      viewed: this.viewedOf(ackKey, a.address, list),
-    };
+    const seen = pruneMarks(this.seen, agents());
+    if (seen === this.seen) return;
+    this.seen = seen;
+    this.saveSeen();
   }
 
   buildModel(now) {
     if (this.demo) return demoModel(now);
     // Another copy may have marked sessions since this one loaded.
     this.seen = strings(shared(SEEN_SHARED)) ?? this.seen;
-    this.viewed = strings(shared(VIEWED_SHARED)) ?? this.viewed;
     this.pruneSeen();
     const seen = new Set(this.seen);
-    const list = agents();
-    const items = list.map((a) => this.agentItem(a, list)).filter((item) => !(item.group === "done" && seen.has(item.ackKey)));
+    const items = agents().map(agentItem).filter((item) => !(item.group === "done" && seen.has(item.ackKey)));
 
     const byDate = (direction) => (a, b) => {
-      if (a.sortDate == null && b.sortDate == null) return a.sessionId < b.sessionId ? -1 : 1;
-      if (a.sortDate == null) return 1;
-      if (b.sortDate == null) return -1;
-      if (a.sortDate !== b.sortDate) return direction * (a.sortDate - b.sortDate);
+      if (a.since == null && b.since == null) return a.sessionId < b.sessionId ? -1 : 1;
+      if (a.since == null) return 1;
+      if (b.since == null) return -1;
+      if (a.since !== b.since) return direction * (a.since - b.since);
       return a.sessionId < b.sessionId ? -1 : 1;
     };
-    const attention = items.filter((item) => item.group === "attention").sort(byDate(1));
-    const working = items.filter((item) => item.group === "working").sort(byDate(1));
-    const done = items.filter((item) => item.group === "done").sort(byDate(-1));
     return {
-      attention,
-      working,
-      done,
-      counts: { attention: attention.length, working: working.length, done: done.length },
+      attention: items.filter((item) => item.group === "attention").sort(byDate(1)),
+      working: items.filter((item) => item.group === "working").sort(byDate(1)),
+      done: items.filter((item) => item.group === "done").sort(byDate(-1)),
     };
   }
 
@@ -586,11 +351,7 @@ export default class CozyOffice extends View {
 
   matches(item, tokens) {
     if (!tokens.length) return true;
-    const fields = [
-      item.title,
-      item.topic,
-      item.place,
-    ].filter(Boolean).map(fold);
+    const fields = [item.title, item.place].filter(Boolean).map(fold);
     return tokens.every((token) => fields.some((field) => field.includes(token)));
   }
 
@@ -598,44 +359,7 @@ export default class CozyOffice extends View {
     const model = this.buildModel(now);
     const tokens = fold(this.query).split(/\s+/).filter(Boolean);
     const filter = (list) => (tokens.length ? list.filter((item) => this.matches(item, tokens)) : list);
-    const attention = filter(model.attention);
-    const working = filter(model.working);
-    const doneAll = filter(model.done);
-    const doneVisible = this.showAllDone || this.showAllDoneInOffice || tokens.length ? doneAll : doneAll.slice(0, MAX_DONE);
-    const hiddenDone = doneAll.length - doneVisible.length;
-    const groups = [
-      { id: "attention", title: GROUP_TITLE.attention, color: GROUP_COLOR.attention, items: attention, count: attention.length },
-      { id: "working", title: GROUP_TITLE.working, color: GROUP_COLOR.working, items: working, count: working.length },
-      { id: "done", title: GROUP_TITLE.done, color: GROUP_COLOR.done, items: doneVisible, count: doneAll.length },
-    ];
-    const shown = filterGroups(groups, shared("cozy-filter"));
-    const doneShown = shown.some((group) => group.id === "done");
-    return { model, groups: shown, allGroups: groups, hiddenDone: doneShown ? hiddenDone : 0, now, counts: model.counts };
-  }
-
-  // The strip's items, left to right: one per card plus a "N more" tile after Done. Each
-  // carries its width (its left gap included) so the virtual list can place it.
-  buildStrip(data) {
-    const g = this.geo ?? geometry(1);
-    const strip = [];
-    let firstGroup = true;
-    for (const group of data.groups) {
-      if (!group.items.length) continue;
-      group.items.forEach((item, index) => {
-        const lead = index > 0 ? g.CARD_GAP : firstGroup ? g.PAD_X : g.GROUP_GAP;
-        const lane = index === 0 ? g.LANE_W : 0;
-        strip.push({
-          kind: "card", item, group, head: index === 0, lead: lead + lane,
-          w: lead + lane + g.CARD_W, key: `card-${item.sessionId}`,
-        });
-      });
-      if (group.id === "done" && data.hiddenDone > 0) {
-        strip.push({ kind: "more", group, head: false, lead: g.CARD_GAP, w: g.CARD_GAP + g.MORE_W, key: "more-done", count: data.hiddenDone });
-      }
-      firstGroup = false;
-    }
-    if (strip.length) strip[strip.length - 1].w += g.PAD_X;
-    return strip;
+    return { model, items: [...filter(model.attention), ...filter(model.working), ...filter(model.done)], now };
   }
 
   focusKey() {
@@ -657,8 +381,8 @@ export default class CozyOffice extends View {
     }
   }
 
-  // While the strip doesn't have the keyboard, the selection moves to the card of the pane that just took focus.
-  // A pane whose card hasn't been scanned yet stays pending, so the card is chosen once it appears.
+  // While the scene doesn't have the keyboard, the selection moves to the person of the pane that just took focus.
+  // A pane with no person yet stays pending, so the person is chosen once they appear.
   followFocus(data) {
     const terminal = focused()?.terminal ?? null;
     if (terminal === this.followed) return;
@@ -666,48 +390,20 @@ export default class CozyOffice extends View {
       this.followed = null;
       return;
     }
-    const item = data.groups.flatMap((group) => group.items).find((row) => row.terminal === terminal);
+    const item = data.items.find((row) => row.terminal === terminal);
     if (!item) return;
     this.followed = terminal;
-    this.markViewed(item);
     this.sel = item.sessionId;
-    this.reveal(item.sessionId, data);
   }
 
   selectedItem(data) {
-    const rows = data.groups.flatMap((group) => group.items);
+    const rows = data.items;
     if (this.sel === NONE) return null;
-    // Nothing chosen yet starts at the first card. A card dismissed from the strip, or filtered out by the
-    // search, hands the selection to the card now in its place; a card whose session ended on its own leaves nothing selected, so no other session looks
-    // like the one closing.
+    // A person dismissed or filtered out by the search hands the selection to whoever takes their place;
+    // one whose session ended on its own leaves nothing selected, so no other session looks like the one closing.
     const kept = rows.find((item) => item.sessionId === this.sel);
     if (kept || !(this.sel == null || this.cardLeft || this.query)) return kept ?? null;
     return rows[Math.min(this.selIndex, rows.length - 1)] ?? null;
-  }
-
-  reveal(sessionId, data) {
-    const strip = this.buildStrip(data);
-    const index = strip.findIndex((entry) => entry.kind === "card" && entry.item.sessionId === sessionId);
-    if (index < 0) return;
-    this.scroll.scroll_to_item(index, "center");
-    // Centring moves the left edge; the wheel continues from the offset it lands on.
-    if (!this.wheel) return;
-    const widths = strip.map((entry) => entry.w);
-    const centered = centeredOffset(index, widths, this.wheel.viewportW);
-    if (centered == null) {
-      this.wheel.index = index;
-      return;
-    }
-    this.wheel.off = centered;
-    this.wheel.index = leftIndexAt(centered, widths);
-  }
-
-  markViewed(item) {
-    if (!item || item.group !== "done") return false;
-    if (this.viewed.includes(item.ackKey)) return false;
-    this.viewed = [...this.viewed, item.ackKey];
-    this.saveViewed();
-    return true;
   }
 
   markSeen(item, cx) {
@@ -729,8 +425,7 @@ export default class CozyOffice extends View {
   }
 
   // Space: the session that has waited longest for a reply, cycling on repeat.
-  // Shift+Space: every Done card from the right end (the oldest) leftward, cycling on repeat, viewed or
-  // not. Dimming only marks a card as opened; ⌫ is what takes one out of the cycle.
+  // Shift+Space: every Done session, oldest first, cycling on repeat; ⌫ takes one out of the cycle.
   jump(kind, data, cx) {
     let target = null;
     if (kind === "reply") {
@@ -753,9 +448,7 @@ export default class CozyOffice extends View {
       return;
     }
     this.goTo(target, cx);
-    if (kind === "done") this.showAllDone = true;
     this.sel = target.sessionId;
-    this.reveal(target.sessionId, data);
   }
 
   goTo(item, cx) {
@@ -763,7 +456,6 @@ export default class CozyOffice extends View {
     // The person chose to leave the scene, so the catch does not pull the keyboard back.
     this.keysWanted = false;
     this.backPane = null;
-    if (item.group === "done") this.markViewed(item);
     if (item.agent) {
       run("pane.focus", { pane: item.agent.pane });
       return;
@@ -779,7 +471,7 @@ export default class CozyOffice extends View {
     const control = Boolean(modifiers.control);
     const key = event.key;
     const data = this.viewData();
-    const items = data.groups.flatMap((group) => group.items);
+    const items = data.items;
     const selected = this.selectedItem(data);
     if (selected && this.sel !== selected.sessionId) this.sel = selected.sessionId;
     const index = items.findIndex((item) => item.sessionId === selected?.sessionId);
@@ -789,7 +481,6 @@ export default class CozyOffice extends View {
       const target = items[Math.max(0, Math.min(items.length - 1, next))];
       this.sel = target.sessionId;
       this.camFocus = true;
-      this.reveal(target.sessionId, data);
     };
 
     const plain = !command && !control && !alt;
@@ -802,9 +493,7 @@ export default class CozyOffice extends View {
     } else if (key === "escape" && this.camFocus && !searching) {
       this.camFocus = false;
     } else if (key === "escape") {
-      const chipFilter = shared("cozy-filter");
       if (searching) this.query = "";
-      else if (Array.isArray(chipFilter) && chipFilter.length) setShared("cozy-filter", []);
       else if (this.sel !== NONE && selected) this.sel = NONE;
       else {
         this.leaveKeys();
@@ -820,17 +509,8 @@ export default class CozyOffice extends View {
     } else if (key === "left" && alt) choose(0);
     else if (key === "right" && alt) choose(items.length - 1);
     else if (key === "left") choose(index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length);
-    else if (key === "right") {
-      if (index === items.length - 1 && data.hiddenDone > 0) {
-        this.showAllDone = true;
-        const next = this.viewData();
-        const target = next.groups.flatMap((group) => group.items)[items.length];
-        if (target) {
-          this.sel = target.sessionId;
-          this.reveal(target.sessionId, next);
-        }
-      } else choose(index < 0 ? 0 : (index + 1) % items.length);
-    } else if (key === "enter") {
+    else if (key === "right") choose(index < 0 ? 0 : (index + 1) % items.length);
+    else if (key === "enter") {
       if (!command && !shift) this.goTo(selected, cx);
       else handled = false;
     } else if (key === "space" && plain && !searching) {
@@ -841,7 +521,7 @@ export default class CozyOffice extends View {
     } else if (key === "tab") {
       handled = false;
     } else if (key === "z" && command && !shift && !control && !alt) {
-      // The Undo button lives in the tab bar, out of the strip's keyboard reach, so ⌘Z stands in for it.
+      // The Undo button lives in the tab bar, out of the scene's keyboard reach, so ⌘Z stands in for it.
       if (this.noticeAction) this.undoNotice();
       else handled = false;
     } else if (event.key_char && event.key_char.length === 1 && plain) {
@@ -859,20 +539,7 @@ export default class CozyOffice extends View {
     }
   }
 
-  // What other mods read: published only when it changes, since setShared redraws every mod.
-  publish(_data, focused) {
-    const value = {
-      query: this.query,
-      focused,
-    };
-    const text = JSON.stringify(value);
-    if (text === this.published) return;
-    this.published = text;
-    setShared(SHARED_KEY, value);
-  }
-
-  // The tab bar draws the notice as a pill in the head row, so the strip hands it over the same way.
-  // Only the copy whose scene is on screen writes, so a hidden copy never clears the shown one's notice.
+  // The tab bar draws the notice. Only the copy whose scene is on screen writes, so a hidden copy never clears the shown one's notice.
   publishNotice() {
     if (!this.sceneShown()) {
       this.publishedNotice = undefined;
@@ -888,43 +555,8 @@ export default class CozyOffice extends View {
   }
 
   timeText(item, now) {
-    if (item.group === "done") return item.sortDate != null ? agoText(now - item.sortDate) : "";
-    return item.since != null ? shortDuration(now - item.since) : "";
-  }
-
-  // The list only scrolls by item, so both wheel kinds still move whole cards, and the offset
-  // estimate is what keeps a wheel step aligned with a native sideways swipe. The bounds are
-  // on-screen px carrying the app's zoom, while the entry widths are written at zoom 1.
-  wheelRow(widths, event, cx) {
-    const viewportW = event.bounds?.width > 0 ? event.bounds.width / zoomOf() : null;
-    if (viewportW != null) this.wheel.viewportW = viewportW;
-    const next = wheelStepFor(this.wheel, event, Date.now(), widths, viewportW);
-    this.wheel = next.state;
-    if (next.target == null) return;
-    this.scroll.scroll_to_item(next.target, "top");
-    cx.notify();
-  }
-
-  // GPUI gives a list no item bounds, so the strip's width comes from the last pointer move over it.
-  trackStrip(event) {
-    const box = event.bounds;
-    if (!box || !(box.width > 0) || !this.wheel) return;
-    this.wheel.viewportW = box.width / zoomOf();
-  }
-
-  // Clicks on the strip arrive here by row key: Herdr refuses handlers inside a virtual list's rows.
-  clickStrip(key, cx) {
-    if (key === "more-done") {
-      this.showAllDone = true;
-    } else {
-      const item = this.viewData().groups.flatMap((group) => group.items)
-        .find((entry) => `card-${entry.sessionId}` === key);
-      if (!item) return;
-      this.sel = item.sessionId;
-      this.goTo(item, cx);
-    }
-    this.grabKeys(cx);
-    cx.notify();
+    if (item.since == null) return "";
+    return item.group === "done" ? agoText(now - item.since) : shortDuration(now - item.since);
   }
 
   legend() {
@@ -946,7 +578,7 @@ export default class CozyOffice extends View {
 
   // ---- the PiP window ----
 
-  /** True for the window copy while PiP is on: the one that draws and scans. */
+  /** True for the window copy while PiP is on: the one that draws. */
   pipShown() { return this.role === "pip" && pipOn(this.demo); }
 
   // The office and the strip open the window when PiP is on and no window copy is alive.
@@ -1147,9 +779,8 @@ export default class CozyOffice extends View {
     else run("pane.go", { direction: this.role === "pip" ? "up" : "down" });
   }
 
-  // The keyboard follows the scene even where no view code runs for the switch (the strip's Office
-  // button calls setPip, a pip command another copy answered): a copy that held the keyboard while it
-  // showed hands it to whoever shows now. A copy off screen forgets what it published, so the copy
+  // The keyboard follows the scene even where no view code runs for the switch (a pip command another
+  // copy answered): a copy that held the keyboard while it showed hands it to whoever shows now. A copy off screen forgets what it published, so the copy
   // that shows again writes its own value, the shared notice included.
   followScene() {
     const shown = this.sceneShown();
@@ -1222,7 +853,7 @@ export default class CozyOffice extends View {
         .w(rect.w).h(rect.h).rounded(10).overflow_hidden().bg(INK.line)
         .child(div().id("o-pip-scene").absolute().left(PIP_EDGE).top(PIP_EDGE).right(PIP_EDGE).bottom(PIP_EDGE).rounded(6).overflow_hidden()
           .on_size_change((box, cx) => this.sizeChanged(box, cx))
-          .child(officeView(this, data.groups.flatMap((group) => group.items), data.now, { mini: true })))
+          .child(officeView(this, data.items, data.now, { mini: true })))
         .child(this.pipGrip("tl"))
         .child(this.pipGrip("tr"))
         .child(this.pipGrip("bl"))
@@ -1420,7 +1051,7 @@ export default class CozyOffice extends View {
           .child("⌥←→↑↓ Edge · −/= Size · P Office · ? Keys · Esc")));
   }
 
-  // ---- the office band's chips and the PiP strip ----
+  // ---- the band's search and the strip copy ----
 
   /** What the band shows besides the state counts: the search. */
   bandParts() {
@@ -1450,7 +1081,7 @@ export default class CozyOffice extends View {
     const selected = this.selectedItem(data);
     if (selected) {
       this.sel = selected.sessionId;
-      this.selIndex = Math.max(0, data.groups.flatMap((group) => group.items).indexOf(selected));
+      this.selIndex = Math.max(0, data.items.indexOf(selected));
       this.cardLeft = false;
     }
     return data;
@@ -1463,7 +1094,6 @@ export default class CozyOffice extends View {
     const g = this.geo;
     const focused = this.handle.is_focused();
     this.catchKeys("office", cx);
-    this.publish(data, focused);
     this.publishNotice();
     return v_flex().id("cozy-office").relative().size_full().min_h(0).rounded(12).bg(INK.surface).text_color(INK.t1)
       .font_family(FONT).text_size(g.TEXT.base)
@@ -1471,7 +1101,7 @@ export default class CozyOffice extends View {
       .on_key_down((event, cx) => this.key(event, cx))
       .on_size_change((size, cx) => this.sizeChanged(size, cx))
       .child(v_flex().flex_1().min_h(0).rounded(12).overflow_hidden()
-        .child(officeView(this, data.groups.flatMap((group) => group.items), data.now)))
+        .child(officeView(this, data.items, data.now)))
       .when(this.showKeys, (el) => el.child(this.legend()))
       .when(focused, (el) => el.child(this.focusRing()));
   }
@@ -1495,10 +1125,10 @@ export default class CozyOffice extends View {
     cx.notify();
   }
 
-  // While the strip has the keyboard, a 2 px accent ring lies along the panel's 12 px edge,
-  // the way a focused work pane's frame turns amber. Drawn last so it paints over the cards.
+  // While the scene has the keyboard, a 2 px accent ring lies along its 12 px edge, the way a focused
+  // work pane's frame turns amber. Drawn last so it paints over the scene.
   focusRing() {
-    return div().id("cards-focus-ring").absolute().left(0).top(0).right(0).bottom(0)
+    return div().id("office-focus-ring").absolute().left(0).top(0).right(0).bottom(0)
       .rounded(12).border(2).border_color(INK.amberInk);
   }
 }

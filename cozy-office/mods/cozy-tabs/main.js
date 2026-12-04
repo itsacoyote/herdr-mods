@@ -167,18 +167,17 @@ export default class Tabs extends View {
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     const notice = this.demo ? null : shared("cozy-office.notice");
-    // A scan error or a notice comes from the cards strip; its Retry or Undo asks back over the pair of keys.
+    // cozy-office's notice; its Undo asks back through cozy-office.notice-act.
     const noticePill = () => {
-      const err = notice.tone === "err";
       const action = notice.action;
       return h_flex().id("cc-notice").h(28).flex_none().max_w(360).min_w(0).pl(12).pr(action ? 4 : 12).gap(8).rounded(14).items_center()
-        .bg(err ? `${k.danger}1f` : k.surface)
-        .child(div().min_w(0).truncate().text_size(12).font_family("Nunito").font_weight(600).text_color(err ? k.danger : k.muted).child(notice.text))
+        .bg(k.surface)
+        .child(div().min_w(0).truncate().text_size(12).font_family("Nunito").font_weight(600).text_color(k.muted).child(notice.text))
         .when(Boolean(action), (el) => el.child(h_flex().id("cc-notice-act").h(20).flex_none().px(8).rounded(10).items_center().cursor_pointer()
           .bg(k.raised).border(1).border_color(k.line).hover((s) => s.bg(k.hover))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => setShared("cozy-office.notice-act", {
-            token: `${Date.now()}-${Math.random()}`, act: notice.tone === "err" ? "retry" : "undo",
+            token: `${Date.now()}-${Math.random()}`, act: "undo",
           }))
           .child(div().text_size(11).font_family("Nunito").font_weight(800).text_color(k.text).child(action))));
     };

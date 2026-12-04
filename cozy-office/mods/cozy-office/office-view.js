@@ -179,11 +179,6 @@ export function setPip(on, demo = false) {
   setShared(demo ? DEMO_PIP_KEY : PIP_KEY, on);
 }
 
-/** The office state of a card item. */
-export function officeState(item) {
-  return item.state;
-}
-
 /** Herdr space of an item (by its terminal), else a key built from its folder. */
 export function spaceOf(item, agentList) {
   const agent = item.terminal ? agentList.find((a) => a.address === item.terminal) : null;
@@ -199,7 +194,7 @@ export function sceneInput(items, agentList = agents(), spaceList = spaces()) {
   const sessions = items.map((item) => {
     const sp = spaceOf(item, agentList);
     if (!labels.has(sp.key)) labels.set(sp.key, sp.label);
-    return { id: item.sessionId, space: sp.key, state: officeState(item), item };
+    return { id: item.sessionId, space: sp.key, state: item.state, item };
   });
   const keys = [...labels.keys()].sort((a, b) => (order.get(a) ?? 1e6) - (order.get(b) ?? 1e6) || (a < b ? -1 : 1));
   // Herdr spaces keep the rail's colour (their spaces() index); folder-only groups follow them.
@@ -226,10 +221,7 @@ const FULL = { band: BAND, chipTop: CHIP_TOP, chipH: CHIP_H, reserve: TABS_RESER
 export const MINI = { band: 34, chipTop: 5, chipH: 24, reserve: 6, right: 6 };
 // Left to right as drawn; `drop` is the order chips leave a narrow band in (PiP leaves last, and only
 // when it no longer fits).
-// The head row's space name and branch are gone (the rail marks the space, the pane header shows the
-// branch, and an unnamed space's name can be a folder id), and so is the bare "?" (the ? key and the
-// search chip's tip still say how to list the keys). The three state chips read like the people's
-// hover lines: a state dot, the state's word, how many.
+// The three state chips read like the people's hover lines: a state dot, the state's word, how many.
 const BAND_CHIPS = [
   { id: "o-overview", w: 100, drop: 3 },
   { id: "o-search", w: 112, drop: 2 },
@@ -298,9 +290,8 @@ function band(view, t, M, W, counts, focus, opts = {}) {
 }
 
 /**
- * view: the CozyOffice instance (sel, camFocus, stage, timeText, goTo, grabKeys, ...).
- * items: visible card items. mini: a small floating window, so the chrome takes MINI's metrics; the
- * scene is the same office.
+ * view: the CozyOffice instance. items: one per person. mini: a small floating window, so the chrome
+ * takes MINI's metrics; the scene is the same office.
  */
 export function officeView(view, items, now, { mini = false } = {}) {
   const tone = appearance();
@@ -706,7 +697,7 @@ export function rememberSeats(next) {
 
 /** A person's hover line: space, title and state, with the empty parts left out. */
 export function personTip(item, spaceLabel, state) {
-  const title = item?.title || item?.topic || item?.sessionId;
+  const title = item?.title || item?.sessionId;
   return [spaceLabel, title, STATE_WORD[state]]
     .filter((p) => p !== undefined && p !== null && p !== "")
     .join(" · ");
