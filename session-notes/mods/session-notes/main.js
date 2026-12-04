@@ -207,7 +207,7 @@ export default class SessionNotes extends View {
         ));
 
     return v_flex().id("session-notes").size_full().min_h(0).overflow_hidden()
-      .accessibility_label("Session notes").text_color(t.foreground).text_size(13)
+      .role("complementary").accessibility_label("Session notes").text_color(t.foreground).text_size(13)
       .on_mouse_down("left", () => {
         if (this.tabId != null && !this.editorFocused) this.state.focus();
       })
