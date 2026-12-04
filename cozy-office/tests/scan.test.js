@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanArgs } from "../mods/cozy-office/queue.js";
+import { scanArgs } from "../mods/cozy-office/scan.js";
 import { scanPlan } from "../mods/cozy-office/model.js";
 
 const scanPath = fileURLToPath(new URL("../mods/cozy-office/scan.sh", import.meta.url));

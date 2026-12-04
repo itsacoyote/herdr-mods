@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ownsQueue, parseScanLine, scanArgs } from "../mods/cozy-office/queue.js";
+import { ownsQueue, parseScanLine, scanArgs } from "../mods/cozy-office/scan.js";
 
 test("only the copy whose scene is shown runs the queue", () => {
   assert.equal(ownsQueue({ role: "office", demo: false, sceneShown: true }), true);

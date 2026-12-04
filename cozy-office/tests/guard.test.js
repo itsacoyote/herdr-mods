@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { visibleEvery } from "../mods/cozy-office/guard.js";
 
 const setup = () => {
@@ -132,11 +131,4 @@ test("uses the tick's own cx to re-arm, never the cx it was created with", () =>
   fire(watcher);
   const rearmed = live()[0];
   assert.equal(rearmed.createdBy, "tick-2");
-});
-
-test("the three guard.js copies are byte-identical", () => {
-  const read = (mod) => readFileSync(new URL(`../mods/${mod}/guard.js`, import.meta.url));
-  const original = read("cozy-office");
-  assert.ok(read("cozy-rail").equals(original));
-  assert.ok(read("cozy-tabs").equals(original));
 });

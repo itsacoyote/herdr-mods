@@ -7,8 +7,8 @@ import { v_flex, h_flex } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
 import { demoModel, demoFocus } from "./demo.js";
 import { bubbleText, officeState, pruneMarks, scanPlan } from "./model.js";
-import { initialState, observe, takeRunnable, finish, resultFor, wakeDelay } from "./status.js";
-import { ownsQueue, parseScanLine, scanArgs } from "./queue.js";
+import { initialState, observe, takeRunnable, finish, resultFor, wakeDelay, SCAN_TIMEOUT_MS } from "./status.js";
+import { ownsQueue, parseScanLine, scanArgs } from "./scan.js";
 import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
@@ -146,7 +146,7 @@ async function scanOnce(plan) {
   try {
     const home = appHome();
     if (typeof home !== "string" || !home.startsWith("/")) return null;
-    const out = await exec("sh", [`${home}/mods/cozy-office/scan.sh`, ...scanArgs(plan)], { timeout: 5000 });
+    const out = await exec("sh", [`${home}/mods/cozy-office/scan.sh`, ...scanArgs(plan)], { timeout: SCAN_TIMEOUT_MS });
     return out.code === 0 ? parseScanLine(out.stdout) : null;
   } catch {
     return null;
@@ -491,11 +491,7 @@ export default class CozyOffice extends View {
     // The person chose to leave the scene, so the catch does not pull the keyboard back.
     this.keysWanted = false;
     this.backPane = null;
-    if (item.agent) {
-      run("pane.focus", { pane: item.agent.pane });
-      return;
-    }
-    this.flash(cx, "Not in Herdr — open the session's terminal first");
+    if (item.agent) run("pane.focus", { pane: item.agent.pane });
   }
 
   key(event, cx) {

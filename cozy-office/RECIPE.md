@@ -56,7 +56,7 @@ In the left column, clicking a space selects it; clicking an agent focuses its p
 - `keys.json`: `{ "layout:cozy-office": { "ctrl-alt-p": "cozy-office.toggle" } }`.
 - `mods/cozy-office/` (`mod.json`: `place: "none"`, `focusable: true`). `props().role` is `"strip"` (keeps the PiP open) or `"pip"` (the PiP window itself, opened with `openOverlay`); no role means the office view.
   - `main.js`: the view; builds one item per agent from `agents()`.
-  - `status.js`, `queue.js`, `model.js`: pure functions with no imports: change detection and the one-at-a-time scan queue; scan arguments and reading the scan line; which agent has a scan plan, the state (`approve` or `needs`), and the bubble text.
+  - `status.js`, `scan.js`, `model.js`: pure functions with no imports: change detection and the one-at-a-time scan queue (`status.js`); scan arguments and reading the scan line (`scan.js`); which agent has a scan plan, the state (`approve` or `needs`), and the bubble text.
   - `place.js`, `zoom.js`, `pip.js`, `pipgrace.js`, `office-view.js`: where people stand, the camera, the PiP window, the rule for reopening it, and the drawing.
   - `guard.js`: stops repeating timers while the Herdr window is hidden.
   - `demo.js`: invented people for preview pictures (`props().demo`).

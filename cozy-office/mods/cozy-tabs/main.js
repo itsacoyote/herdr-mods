@@ -86,7 +86,7 @@ export default class Tabs extends View {
     this.panels = this.demo ? {} : JSON.parse(localStorage.getItem("panels") ?? "{}");
     if (checking()) return;
     // A ring comes from is_focused(), and the shell redraws only on notify or reload.
-    this.focusTimer = visibleEvery(cx, FOCUS_WATCH_MS, (tickCx) => this.watchFocus(tickCx), () => window()?.visible ?? true);
+    visibleEvery(cx, FOCUS_WATCH_MS, (tickCx) => this.watchFocus(tickCx), () => window()?.visible ?? true);
   }
 
   focusKey() {
