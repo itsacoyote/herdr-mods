@@ -2,8 +2,6 @@
 
 Herdr's own `main` window with one extra column on the right: a Markdown note for the tab you are looking at. Switch tabs and the note switches with it. Notes stay across restarts and go away when their tab closes.
 
-![Session Notes](preview.png)
-
 ## What you see
 
 - Everything from Herdr's `main` layout, unchanged: sidebar, tab bar, the sheet with the active tab's panes, and the Files/Changes panel when it is open.

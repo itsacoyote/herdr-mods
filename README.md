@@ -1,6 +1,6 @@
 # herdr-mods
 
-My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it) and a `preview.png`. You can install one by copying files into `~/.config/herdr-app/`.
+My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it). You can install one by copying files into `~/.config/herdr-app/`.
 
 ## Items
 
@@ -13,7 +13,6 @@ A mod item:
 ```
 <item>/
   RECIPE.md
-  preview.png
   mods/<name>/        # mod.json, main.js, ...
   keys.json           # optional
   tests/              # optional, not installed
@@ -24,7 +23,6 @@ A layout item:
 ```
 <item>/
   RECIPE.md
-  preview.png
   layouts/<name>.json
   mods/<name>/        # one folder for each mod the layout needs
   keys.json           # optional
@@ -45,7 +43,7 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
    Never overwrite an existing folder. If the name is taken, pick a free `<new-name>`. Otherwise `<new-name>` is `<name>`.
 
-3. Copy only the mod folder, not `RECIPE.md` or `preview.png`:
+3. Copy only the mod folder, not `RECIPE.md`:
 
    ```bash
    cp -R <item>/mods/<name> ~/.config/herdr-app/mods/<new-name>
