@@ -108,3 +108,8 @@ test("pruning returns the same list when every mark is live", () => {
   const marks = ["agent:a1+3"];
   assert.equal(pruneMarks(marks, [{ address: "a1" }]), marks);
 });
+
+test("a mark without a seq is pruned by its whole address", () => {
+  const marks = ["agent:a1", "agent:gone"];
+  assert.deepEqual(pruneMarks(marks, [{ address: "a1" }]), ["agent:a1"]);
+});
