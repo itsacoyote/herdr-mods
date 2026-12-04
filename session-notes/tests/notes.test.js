@@ -123,3 +123,15 @@ test("notesToPrune returns the pass state the next call must receive as previous
   const { next } = notesToPrune({ noteTabIds: [], liveIds, machines: LOCAL, previous: null });
   assert.deepEqual(next, { liveIds, ready: true });
 });
+
+test("notesToPrune blocks the pass after a loading pass when callers chain next into previous", () => {
+  const liveIds = new Set(["a"]);
+  const loading = notesToPrune({
+    noteTabIds: ["gone"],
+    liveIds,
+    machines: [{ name: null, layout: "loading" }],
+    previous: null,
+  });
+  const after = notesToPrune({ noteTabIds: ["gone"], liveIds, machines: LOCAL, previous: loading.next });
+  assert.deepEqual(after.prune, []);
+});
