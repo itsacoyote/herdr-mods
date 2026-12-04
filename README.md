@@ -2,6 +2,10 @@
 
 My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it) and a `preview.png`. You can install one by copying files into `~/.config/herdr-app/`.
 
+## Items
+
+- [`session-notes/`](session-notes/RECIPE.md) — layout: Herdr's `main` window plus a right-side column with a Markdown note for each tab.
+
 ## Layout of an item
 
 A mod item:
@@ -12,6 +16,7 @@ A mod item:
   preview.png
   mods/<name>/        # mod.json, main.js, ...
   keys.json           # optional
+  tests/              # optional, not installed
 ```
 
 A layout item:
@@ -22,6 +27,8 @@ A layout item:
   preview.png
   layouts/<name>.json
   mods/<name>/        # one folder for each mod the layout needs
+  keys.json           # optional
+  tests/              # optional, not installed
 ```
 
 Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo root and are named after the item; the root itself has no `mods/` or `layouts/` folder.
@@ -76,7 +83,9 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
 4. If you renamed a mod, update the `mod` names inside the layout JSON.
 
-5. Switch to it. Press `ctrl-shift-l` to switch back.
+5. If the item has a `keys.json`, merge it as in "Install a mod" step 4. If you renamed the layout, also rename its `layout:<name>` section to `layout:<new-name>`.
+
+6. Switch to it. Press the key bound to `layout.switch` (`cmd-shift-l` on macOS) to switch back.
 
    ```bash
    herdr-app do layout.switch:<new-name>
@@ -84,7 +93,7 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
 ## Remove
 
-1. If the layout is shown, switch away first with `ctrl-shift-l`.
+1. If the layout is shown, switch away first with the `layout.switch` key (`cmd-shift-l` on macOS).
 2. Delete the copied mod folders and the layout file.
 3. Remove the keys you merged from the item's `keys.json`.
 
