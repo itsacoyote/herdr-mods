@@ -8,7 +8,7 @@ import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-vie
 import { demoModel, demoFocus } from "./demo.js";
 import { bubbleText, officeState, pruneMarks, scanPlan } from "./model.js";
 import { initialState, observe, takeRunnable, finish, resultFor, wakeDelay, SCAN_TIMEOUT_MS } from "./status.js";
-import { ownsQueue, parseScanLine, scanArgs, foregroundOf } from "./scan.js";
+import { ownsQueue, parseScanLine, scanArgs, foregroundOf, resolveTarget } from "./scan.js";
 import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
@@ -142,23 +142,16 @@ function agentName(a) {
 // Module-level: every view copy shares it; the PiP copy is replaced on move/resize.
 const store = { state: initialState(), rev: 0 };
 
-const ADDRESS_RE = /^[A-Za-z0-9:_-]{1,64}$/;
-
 async function scanOnce(plan) {
   try {
     const home = appHome();
     if (typeof home !== "string" || !home.startsWith("/")) return null;
-    let { pid, cwd } = plan;
-    if (pid === null) {
-      if (!ADDRESS_RE.test(plan.address)) return null;
-      const got = await exec("hc", ["get", plan.address, "--json"], { timeout: SCAN_TIMEOUT_MS });
-      const foreground = got.code === 0 ? foregroundOf(got.stdout) : null;
-      if (!foreground) return null;
-      pid = foreground.pid;
-      cwd = foreground.cwd ?? cwd;
-    }
-    if (plan.kind === "codex" && !cwd) return null;
-    const out = await exec("sh", [`${home}/mods/cozy-office/scan.sh`, ...scanArgs({ kind: plan.kind, pid, cwd })], { timeout: SCAN_TIMEOUT_MS });
+    const target = await resolveTarget(plan, async (address) => {
+      const got = await exec("hc", ["get", address, "--json"], { timeout: SCAN_TIMEOUT_MS });
+      return got.code === 0 ? foregroundOf(got.stdout) : null;
+    });
+    if (!target) return null;
+    const out = await exec("sh", [`${home}/mods/cozy-office/scan.sh`, ...scanArgs(target)], { timeout: SCAN_TIMEOUT_MS });
     return out.code === 0 ? parseScanLine(out.stdout) : null;
   } catch {
     return null;
@@ -494,11 +487,11 @@ export default class CozyOffice extends View {
       this.flash(cx, kind === "reply" ? "No session is waiting for a reply — check back later" : "No finished session — finish a turn first");
       return;
     }
-    this.goTo(target, cx);
+    this.goTo(target);
     this.sel = target.sessionId;
   }
 
-  goTo(item, cx) {
+  goTo(item) {
     if (!item) return;
     // The person chose to leave the scene, so the catch does not pull the keyboard back.
     this.keysWanted = false;
@@ -554,7 +547,7 @@ export default class CozyOffice extends View {
     else if (key === "left") choose(index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length);
     else if (key === "right") choose(index < 0 ? 0 : (index + 1) % items.length);
     else if (key === "enter") {
-      if (!command && !shift) this.goTo(selected, cx);
+      if (!command && !shift) this.goTo(selected);
       else handled = false;
     } else if (key === "space" && plain && !searching) {
       this.jump(shift ? "done" : "reply", data, cx);
@@ -1196,7 +1189,7 @@ export default class CozyOffice extends View {
   clickPerson(item, cx) {
     if (!item) return;
     if (this.role === "pip") this.grabKeys(cx);
-    if (this.camFocus && this.sel === item.sessionId) this.goTo(item, cx);
+    if (this.camFocus && this.sel === item.sessionId) this.goTo(item);
     else {
       this.sel = item.sessionId;
       this.camFocus = true;

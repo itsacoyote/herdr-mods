@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ownsQueue, parseScanLine, scanArgs, foregroundOf } from "../mods/cozy-office/scan.js";
+import { ownsQueue, parseScanLine, scanArgs, foregroundOf, resolveTarget } from "../mods/cozy-office/scan.js";
 
 test("only the copy whose scene is shown runs the queue", () => {
   assert.equal(ownsQueue({ role: "office", demo: false, sceneShown: true }), true);
@@ -75,4 +75,36 @@ test("foregroundOf is null for a pid that is not an integer", () => {
 test("foregroundOf is null for bad JSON", () => {
   assert.equal(foregroundOf("not json"), null);
   assert.equal(foregroundOf(""), null);
+});
+
+const never = async () => {
+  throw new Error("getForeground must not be called");
+};
+
+test("a plan with a known pid resolves without asking for the foreground", async () => {
+  const plan = { kind: "claude", address: "t1", pid: 42, cwd: "/w" };
+  assert.deepEqual(await resolveTarget(plan, never), { kind: "claude", pid: 42, cwd: "/w" });
+});
+
+test("an address that is empty, too long or starts with a dash is not looked up", async () => {
+  for (const address of ["", "-h", "--json", "t".repeat(65), "t 1", "t1;x"]) {
+    assert.equal(await resolveTarget({ kind: "claude", address, pid: null, cwd: null }, never), null, address);
+  }
+});
+
+test("a plan whose foreground lookup gives nothing does not resolve", async () => {
+  assert.equal(await resolveTarget({ kind: "claude", address: "t1", pid: null, cwd: "/w" }, async () => null), null);
+});
+
+test("the foreground cwd wins over the terminal cwd", async () => {
+  const plan = { kind: "codex", address: "t1", pid: null, cwd: "/launch" };
+  const target = await resolveTarget(plan, async (address) => (address === "t1" ? { pid: 7, cwd: "/now" } : null));
+  assert.deepEqual(target, { kind: "codex", pid: 7, cwd: "/now" });
+  const fallback = await resolveTarget(plan, async () => ({ pid: 7, cwd: null }));
+  assert.deepEqual(fallback, { kind: "codex", pid: 7, cwd: "/launch" });
+});
+
+test("a codex plan with no cwd does not resolve", async () => {
+  assert.equal(await resolveTarget({ kind: "codex", address: "t1", pid: 7, cwd: null }, never), null);
+  assert.equal(await resolveTarget({ kind: "codex", address: "t1", pid: null, cwd: null }, async () => ({ pid: 7, cwd: null })), null);
 });

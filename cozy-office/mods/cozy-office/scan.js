@@ -33,3 +33,19 @@ export function foregroundOf(stdout) {
   if (!Number.isInteger(foreground?.pid) || foreground.pid <= 0) return null;
   return { pid: foreground.pid, cwd: typeof foreground.cwd === "string" ? foreground.cwd : null };
 }
+
+// Herdr makes the address; a leading dash would still reach `hc get` as an option.
+const ADDRESS_RE = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,63}$/;
+
+export async function resolveTarget(plan, getForeground) {
+  let { pid, cwd } = plan;
+  if (pid === null) {
+    if (!ADDRESS_RE.test(plan.address)) return null;
+    const foreground = await getForeground(plan.address);
+    if (!foreground) return null;
+    pid = foreground.pid;
+    cwd = foreground.cwd ?? cwd;
+  }
+  if (plan.kind === "codex" && !cwd) return null;
+  return { kind: plan.kind, pid, cwd };
+}

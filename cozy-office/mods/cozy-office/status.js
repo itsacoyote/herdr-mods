@@ -1,7 +1,8 @@
 export const DEBOUNCE_MS = 400;
 export const SCAN_TIMEOUT_MS = 5000;
-// Slack past the exec timeout: a closing view copy cancels its scan task, so finish never runs.
-export const INFLIGHT_MS = SCAN_TIMEOUT_MS + 1000;
+// A scan is at most two timed execs (hc get, then scan.sh) plus slack: a closing view copy cancels
+// its scan task, so finish never runs.
+export const INFLIGHT_MS = 2 * SCAN_TIMEOUT_MS + 1000;
 
 export function initialState() {
   return { agents: {}, inflight: null };

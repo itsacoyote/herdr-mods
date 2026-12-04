@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   DEBOUNCE_MS,
   INFLIGHT_MS,
+  SCAN_TIMEOUT_MS,
   initialState,
   observe,
   takeRunnable,
@@ -215,4 +216,8 @@ test("an expired in-flight scan is not queued again after the status changed", (
   state = observe(first.state, [agent("a", "working", 2000)], DEBOUNCE_MS + 10);
   const later = ready(state, DEBOUNCE_MS + INFLIGHT_MS);
   assert.equal(later.scan, null);
+});
+
+test("the in-flight window covers a scan of two timed execs", () => {
+  assert.ok(INFLIGHT_MS > 2 * SCAN_TIMEOUT_MS);
 });
