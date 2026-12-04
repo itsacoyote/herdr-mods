@@ -35,7 +35,8 @@ export default class SessionNotes extends View {
     this.state = null;
     this.buildState(this.read(this.tabId));
 
-    if (!checking()) cx.timer.every(PRUNE_INTERVAL_MS, () => this.prune());
+    if (checking()) return;
+    cx.timer.every(PRUNE_INTERVAL_MS, () => this.prune());
     cx.spawn(async (acx) => {
       for (;;) {
         const command = await nextCommand();
