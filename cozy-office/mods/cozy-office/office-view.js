@@ -181,16 +181,14 @@ export function setPip(on, demo = false) {
 
 /** The office state of a card item. */
 export function officeState(item) {
-  if (item.group === "attention") return item.raw?.waitingFor === "permission prompt" ? "approve" : "needs";
-  if (item.group === "done") return item.viewed ? "idle" : "done";
-  return "working";
+  return item.state;
 }
 
 /** Herdr space of an item (by its terminal), else a key built from its folder. */
 export function spaceOf(item, agentList) {
   const agent = item.terminal ? agentList.find((a) => a.address === item.terminal) : null;
   if (agent) return { key: `space:${agent.space}`, label: agent.space_name };
-  const name = String(item.raw?.cwd ?? "").replace(/\/+$/, "").split("/").pop() || "elsewhere";
+  const name = String(item.folder ?? "").replace(/\/+$/, "").split("/").pop() || "elsewhere";
   return { key: `dir:${name}`, label: name };
 }
 
@@ -563,7 +561,7 @@ function memo(view, t, s, focus, sx, sy, W, H, now, bandTop = BAND) {
   let left = sx(focus.head[0]) + 46, top = Math.max(bandTop, sy(focus.head[1]) - 30);
   if (left + w > W - 10) left = Math.max(10, sx(focus.head[0]) - 46 - w);
   top = Math.min(top, Math.max(bandTop, H - 150));
-  const message = item.answer || item.message || item.topic || "";
+  const message = item.say || "";
   return div().id("o-memo").absolute().left(left).top(top).w(w).p(12).flex().flex_col().gap(6).rounded(12)
     .bg(t.memo).border(1).border_color(t.line).shadow_md()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -637,12 +635,9 @@ export function sayMessage(text) {
   return out;
 }
 
-/** What a person says: the last thing the session said, the last sentence of its last message;
- *  while working with no message, the tool it is running; else its topic, else its title. */
+/** What a person says: the item's bubble text, cleaned; else its title. */
 export function sayLine(item) {
-  return sayMessage(item?.lastSentence) || sayMessage(item?.replyTail)
-    || (item?.group === "working" ? sayMessage(item?.raw?.currentAction) : "")
-    || item?.topic || item?.title || "";
+  return sayMessage(item?.say) || item?.title || "";
 }
 
 // The pointer on a person or their bubble brings that bubble to full strength on top.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bubbleText, officeState, scanPlan } from "../mods/cozy-office/model.js";
+import { bubbleText, officeState, pruneMarks, scanPlan } from "../mods/cozy-office/model.js";
 
 const agent = (overrides = {}) => ({
   address: "a1",
@@ -91,4 +91,20 @@ test("a codex agent's scan plan carries its terminal cwd", () => {
 test("a blocked codex agent is needs", () => {
   const codex = agent({ app: "codex", program: { key: "codex" }, status: "blocked" });
   assert.equal(officeState(codex, null), "needs");
+});
+
+test("pruning is skipped when the agent list is empty", () => {
+  const marks = ["agent:a1+3", "agent:a2+1"];
+  assert.equal(pruneMarks(marks, []), marks);
+});
+
+test("pruning keeps marks for live agent addresses only", () => {
+  const marks = ["agent:a1+3", "agent:gone+1", "agent:host/a2+7"];
+  const live = [{ address: "a1" }, { address: "host/a2" }];
+  assert.deepEqual(pruneMarks(marks, live), ["agent:a1+3", "agent:host/a2+7"]);
+});
+
+test("pruning returns the same list when every mark is live", () => {
+  const marks = ["agent:a1+3"];
+  assert.equal(pruneMarks(marks, [{ address: "a1" }]), marks);
 });

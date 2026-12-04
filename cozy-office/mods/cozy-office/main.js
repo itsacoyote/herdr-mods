@@ -1,22 +1,19 @@
-// Cozy office: every session is a pocket card, laid left to right in three groups
-// (Needs you, Working, Done) and scrolled sideways. The data, grouping, sort, keys and
-// opening are Pulse's (scan.sh every 3 s); Herdr agents Pulse doesn't list (other programs)
-// join the same groups. The office copy draws the scene with the old head row's chips (space,
-// branch, search, PiP) in its top band. props().role "strip" is the button in the 30 px
-// tab strip PiP leaves; props().role "pip" is the window overlay the office and the strip open
-// while PiP is on (pip.js): it stays where it was put and closes itself when PiP goes off.
+// Cozy office: every Herdr agent is a person in the office, placed from agents() by status.
+// props().role: "cards" is the office, "strip" the button in the tab strip PiP leaves, "pip" the window
+// overlay (pip.js) the office and the strip open while PiP is on.
 
-import { View, div, svg, PathBuilder, Background } from "gpui-kit";
-import { v_flex, h_flex, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex, VirtualListScrollHandle } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
 import { demoModel, demoFocus } from "./demo.js";
+import { bubbleText, officeState, pruneMarks } from "./model.js";
 import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
   showPlace, anchoredResize, halfOf,
   originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowLive, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { exec, run, appHome, settings, terminals, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout } from "herdr";
+import { run, settings, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout } from "herdr";
 
 const INK_TONES = {
   light: {
@@ -50,19 +47,13 @@ export const NOTICE_ACT_KEY = "cozy-office.notice-act";
 // Band, chip ink and dot per lane.
 const TONE = {
   needs: { band: "#fbe4de", ink: "#a84a40", dot: "#e07a6f", label: "Needs you" },
-  stall: { band: "#f3ece2", ink: "#7a5a3c", dot: "#c9a27a", label: "Stalled" },
   working: { band: "#eef3fa", ink: "#3a68a6", dot: "#6f9fd8", label: "Working" },
   done: { band: "#e3f0e4", ink: "#41744c", dot: "#7fb88a", label: "Done" },
 };
 const GROUP_COLOR = { attention: TONE.needs.dot, working: TONE.working.dot, done: TONE.done.dot };
 const GROUP_TITLE = { attention: "Needs you", working: "Working", done: "Done" };
 const FONT = "Nunito";
-// No Regular ships with Nunito here, so running text uses Herdr's Geist for a true Regular.
-const BODY_FONT = "Geist";
-const POLL_MS = 3000;
 const FOCUS_WATCH_MS = 100;
-const STALL_MS = 10 * 60 * 1000;
-const SNOOZE_MS = 10 * 60 * 1000;
 const MAX_DONE = 5;
 const SEEN_KEY = "pulse.seen";
 const VIEWED_KEY = "pulse.viewed";
@@ -73,13 +64,10 @@ const strings = (list) => (Array.isArray(list) ? list.filter((key) => typeof key
 const UNDO_MS = 6000;
 const NONE = "\u0000none";
 const SHARED_KEY = "cozy-office";
-const BADGES = { "herdr-app": "herdr", herdr: "herdr" };
-const FACES = 24;
 // The cards block's height at scale 1. geometry(k) gives every length and text size in the
 // strip at another height; the block measures itself and scales to it.
 export const BASE_BLOCK_H = 276;
 export const BLOCK_H_MIN = 240, BLOCK_H_MAX = 420;
-const STRIP_ID = "cc-strip";
 // Hairlines land on the half-pixel grid; a 1 px border stays 1.
 const half = (value) => Math.round(value * 2) / 2;
 
@@ -112,12 +100,6 @@ export function geometry(k = 1) {
       empty: s(13), legend: s(11), keycap: s(10),
     },
   };
-}
-
-// The hover label wraps only at newlines, so the heading and the details get a line each.
-export function cardTooltip(topic, title, details) {
-  const heading = [...new Set([topic, title].filter(Boolean))].join(" · ");
-  return [heading, details.filter(Boolean).join(" · ")].filter(Boolean).join("\n");
 }
 
 // The block's measured height, clamped, is the strip's scale.
@@ -284,29 +266,6 @@ export function wheelStepFor(state, event, now, widths, viewportW) {
   return settle(0, true, dir, move(total > 0 ? 1 : -1));
 }
 
-// One face slot per terminal (or per session outside Herdr): FNV-1a of the key modulo 24.
-// The rail uses the same function on the agent's address, so a card and its rail face match.
-export function faceIndex(key) {
-  let h = 0x811c9dc5;
-  for (const ch of String(key ?? "")) {
-    h ^= ch.codePointAt(0);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h % FACES;
-}
-
-export function toneKey(tone) {
-  if (tone === TONE.done) return "done";
-  if (tone === TONE.working) return "working";
-  if (tone === TONE.stall) return "stall";
-  return "needs";
-}
-
-// A selected card's accent: amber while the strip has the keyboard, the cool border otherwise.
-export function selectedTone(focused) {
-  return focused ? { border: INK.amberInk, title: INK.amberInk } : { border: INK.blue, title: INK.t1 };
-}
-
 function clean(value) {
   if (typeof value !== "string") return null;
   const collapsed = value.trim().split(/\s+/).join(" ");
@@ -319,14 +278,6 @@ function clip(value, limit) {
   return text.length > limit ? text.slice(0, limit) : text;
 }
 
-function firstNonEmpty(...values) {
-  for (const value of values) {
-    const text = clean(value);
-    if (text) return text;
-  }
-  return null;
-}
-
 function fold(value) {
   const decomposed = String(value ?? "").normalize("NFKD");
   return Array.from(decomposed).filter((ch) => {
@@ -335,104 +286,9 @@ function fold(value) {
   }).join("").toLowerCase();
 }
 
-// Shares of `size` sit a little above CoreText measures of Nunito SemiBold 13 and Geist 12 (wide 0.865,
-// space/punctuation 0.25, capitals 0.67, digits 0.6), so a kept line still fits before gpui's truncate cuts it.
-export function textWidth(text, size) {
-  let width = 0;
-  for (const ch of String(text ?? "")) {
-    const code = ch.codePointAt(0);
-    if (code >= 0x2e80) width += size * 0.9;
-    else if (/[\s.,:;!'|]/.test(ch)) width += size * 0.3;
-    else if (/[A-Z]/.test(ch)) width += size * 0.7;
-    else if (/[0-9]/.test(ch)) width += size * 0.62;
-    else width += size * 0.55;
-  }
-  return width;
-}
-
-// Lines of `text` at `size` px that fit `width`, at most `lines`; the last one ends in "…" when text is
-// left over. gpui clips but has no multi-line ellipsis, so the card cuts its text itself.
-export function wrapLines(text, size, width, lines, firstIndent = 0) {
-  const source = clean(text);
-  if (!source || lines <= 0) return [];
-  const all = [];
-  let current = "";
-  let room = width - firstIndent;
-  for (const ch of source) {
-    if (textWidth(current + ch, size) <= room) { current += ch; continue; }
-    const cut = current.lastIndexOf(" ");
-    if (ch !== " " && cut > 0) {
-      all.push(current.slice(0, cut));
-      current = current.slice(cut + 1) + ch;
-    } else {
-      all.push(current);
-      current = ch === " " ? "" : ch;
-    }
-    room = width;
-  }
-  if (current.trim()) all.push(current);
-  if (all.length <= lines) return all.map((line) => line.trim());
-  const kept = all.slice(0, lines).map((line) => line.trim());
-  const lastRoom = lines === 1 ? width - firstIndent : width;
-  let last = kept[lines - 1];
-  while (last && textWidth(`${last}…`, size) > lastRoom) {
-    const cut = last.lastIndexOf(" ");
-    last = cut > 0 ? last.slice(0, cut) : last.slice(0, -1);
-  }
-  kept[lines - 1] = `${last.trimEnd()}…`;
-  return kept;
-}
-
-// A session name someone chose (`claude -n`, `/rename`), not one a launcher generated: those end in
-// -MMdd-NN.
-export function chosenTitle(name) {
-  const text = clean(name);
-  if (!text || /-(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-\d{2}$/.test(text)) return null;
-  return text;
-}
-
-// A group's lane: the dot colour, the count under it and the tooltip naming the group.
-export function laneParts(group) {
-  return { color: group.color, count: String(group.count), tip: group.title };
-}
-
-export function emptyText(query, filtering) {
-  if (query) return "No matching sessions";
-  return filtering ? "Nothing in this filter" : "All quiet for now";
-}
-
 export function filterGroups(groups, filter) {
   if (!Array.isArray(filter) || !filter.length) return groups;
   return groups.filter((group) => filter.includes(group.id));
-}
-
-// The card footer's place text: a session that is not Claude Code names its agent first.
-export function footerOf(item) {
-  const place = item.place ?? "";
-  const agent = item.raw?.agent === "codex" ? "Codex" : null;
-  if (!agent) return place;
-  return place ? `${agent} · ${place}` : agent;
-}
-
-// A reply as one plain line: links, markdown marks and list bullets go; a bold heading right before a
-// list ("**Next steps** - …") goes, a bold sentence stays.
-export function cleanMessage(value) {
-  if (typeof value !== "string") return null;
-  return clean(value.replace(/https?:\/\/\S+/g, "")
-    .replace(/\*\*[^*]+\*\*\s*(?=-\s)/g, "")
-    .replace(/\*\*/g, "").replace(/`/g, "")
-    .replace(/(^|\s)-\s+/g, "$1"));
-}
-
-// The body's height is fixed by a selected card's 2 px border, the tightest case.
-export function cardBudget({ topicLines = 0, tray = false }, g = geometry(1)) {
-  const fixed = topicLines * g.TOPIC_LINE + (topicLines ? g.MSG_MT : 0) + g.FOOT_H + g.TRAY_MB
-    + (tray ? g.TRAY_H + g.TRAY_MB : 0);
-  return { msgLines: Math.max(0, Math.min(6, Math.floor((g.BODY_H - fixed) / g.MSG_LINE))) };
-}
-
-function minutesOf(ms) {
-  return Math.max(0, Math.floor(ms / 60000));
 }
 
 function shortDuration(ms) {
@@ -449,22 +305,6 @@ function agoText(ms) {
   return `${Math.floor(minutes / 60)}h ago`;
 }
 
-function trailingComponent(path) {
-  const text = String(path ?? "").replace(/\/+$/, "");
-  if (!text) return "";
-  const parts = text.split("/").filter(Boolean);
-  return parts.length ? parts[parts.length - 1] : "";
-}
-
-function normalizeLabel(value) {
-  return String(value ?? "").toLowerCase().replace(/[-_]/g, "");
-}
-
-function ackSession(key) {
-  const index = key.lastIndexOf("+");
-  return index > 0 ? key.slice(0, index) : key;
-}
-
 // The tower's session name: the terminal title without leading symbols, else the tab, else the program.
 function agentName(a) {
   const live = String(a.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
@@ -472,55 +312,6 @@ function agentName(a) {
   return a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.program?.name ?? a.address;
 }
 
-const ATTACH_GRACE_MS = 15000;
-
-// The pane already running `claude attach` for a background session, from the scan's view of it.
-function attachedFocus(where) {
-  if (where.paneId && panes().some((candidate) => candidate.pane === where.paneId)) return { pane: where.paneId };
-  if (!where.terminalId || !liveTerminals().some((terminal) => terminal.address === where.terminalId)) return null;
-  const pane = panes().find((candidate) => candidate.terminal === where.terminalId);
-  return pane ? { pane: pane.pane } : { terminal: where.terminalId };
-}
-
-function liveTerminals() {
-  return terminals().filter((terminal) => terminal.state === "live" && !String(terminal.address ?? "").includes("/"));
-}
-
-// The Herdr terminal a Pulse session runs in: by its foreground pid, else by its terminal id.
-// The terminal id comes from HC_TERMINAL_ID, which background daemons and forks inherit from the
-// terminal they were started in, so it is trusted only while that terminal still sits in the session's folder:
-// its foreground process's cwd, or its own, which Herdr keeps from when the terminal started.
-export function terminalOf(raw, live) {
-  const byPid = live.find((terminal) => Number(terminal.foreground?.pid) === Number(raw.pid));
-  if (byPid) return byPid;
-  const id = raw.where?.terminalId;
-  const terminal = id ? live.find((candidate) => candidate.address === id) : null;
-  const folder = (path) => String(path ?? "").replace(/\/+$/, "");
-  const here = [terminal?.foreground?.cwd, terminal?.cwd].filter(Boolean).map(folder);
-  return terminal && raw.cwd && here.includes(folder(raw.cwd)) ? terminal : null;
-}
-
-// The fade is as wide as the strip's end padding, so it covers only empty canvas until a card scrolls under it.
-function edgeFade(side, width) {
-  const rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
-  const [from, to] = side === "left" ? [INK.surface, `${INK.surface}00`] : [`${INK.surface}00`, INK.surface];
-  // Kept 12 px off the top and bottom so its square fill stays clear of the panel's rounded corners.
-  return div().absolute().top(12).bottom(12)[side](0).w(width)
-    .child(window.paint_path(rect, Background.linear_gradient(90, from, to)).absolute().top(0).left(0).size_full());
-}
-
-function backgroundLabel(counts) {
-  if (!counts) return null;
-  const parts = [];
-  if (counts.shells > 0) parts.push(`${counts.shells} shell${counts.shells === 1 ? "" : "s"}`);
-  if (counts.agents > 0) parts.push(`${counts.agents} agent${counts.agents === 1 ? "" : "s"}`);
-  if (counts.monitors > 0) parts.push(`${counts.monitors} monitor${counts.monitors === 1 ? "" : "s"}`);
-  return parts.length ? parts.join(" · ") : null;
-}
-
-function dot(color, size) {
-  return div().size(size).flex_none().rounded(size / 2).bg(color);
-}
 
 function keycap(label, k = 1) {
   const g = geometry(k);
@@ -553,9 +344,6 @@ export default class CozyOffice extends View {
     this.blockHeight = null;
     this.k = 1;
     this.geo = geometry(1);
-    this.sessions = [];
-    this.meta = { roots: 0 };
-    this.err = null;
     this.notice = null;
     this.sel = null;
     this.selIndex = 0;
@@ -572,8 +360,6 @@ export default class CozyOffice extends View {
     this.noticeAction = null;
     this.showAllDone = false;
     this.showKeys = false;
-    this.snoozed = {};
-    this.since = {}; // agent address -> { s, at }: when this view saw its status change
     this.seen = this.loadSeen();
     this.viewed = this.loadViewed();
     // Marks kept only in this copy's localStorage move to shared() before the PiP copy can save over them.
@@ -581,7 +367,6 @@ export default class CozyOffice extends View {
       if (!strings(shared(SEEN_SHARED))) setShared(SEEN_SHARED, this.seen);
       if (!strings(shared(VIEWED_SHARED))) setShared(VIEWED_SHARED, this.viewed);
     }
-    this.scanning = false;
     this.published = null;
     if (this.role === "pip") {
       // The window copy's own state: the app window size it last saw, the place it was opened at,
@@ -645,10 +430,8 @@ export default class CozyOffice extends View {
         }
       }
     });
-    cx.timer.every(POLL_MS, (cx) => this.poll(cx));
     // Herdr's pane.go moves focus without notifying this view.
     cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
-    this.poll(cx);
   }
 
   // The block's height is the strip row's, so the strip and its text scale with it.
@@ -715,69 +498,68 @@ export default class CozyOffice extends View {
     } catch {}
   }
 
-  poll(cx) {
-    if (this.scanning || this.demo) return;
-    if (this.role === "pip" && !this.pipShown()) return;
-    this.scanning = true;
-    cx.spawn(async (cx) => {
-      let error = null;
-      let sessions = this.sessions;
-      let meta = this.meta;
-      try {
-        const result = await exec("sh", [`${appHome()}/mods/cozy-office/scan.sh`]);
-        if (result.code !== 0) {
-          throw new Error((result.stderr || result.stdout || "").trim() || `scan.sh exited ${result.code}`);
-        }
-        const parsed = this.parseScan(result.stdout ?? "");
-        if (!parsed.meta) throw new Error("scan.sh returned no meta line");
-        sessions = parsed.sessions;
-        meta = parsed.meta;
-      } catch (error_) {
-        error = String(error_?.message ?? error_);
-      }
-      this.scanning = false;
-      if (error) {
-        this.err = String(error).replace(/\.$/, "");
-      } else {
-        this.err = meta.error ? String(meta.error).replace(/\.$/, "") : null;
-        this.sessions = sessions;
-        this.meta = meta;
-        this.pruneSeen();
-      }
-      cx.notify();
-    });
-  }
-
-  parseScan(output) {
-    const sessions = [];
-    let meta = null;
-    for (const line of output.split("\n")) {
-      if (!line.trim()) continue;
-      let value;
-      try {
-        value = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (value?.t === "s") sessions.push(value);
-      else if (value?.t === "meta") meta = value;
-    }
-    return { sessions, meta };
-  }
-
   pruneSeen() {
-    const live = new Set(this.sessions.map((session) => session.sessionId));
-    for (const a of agents()) live.add(`agent:${a.address}`);
-    const kept = this.seen.filter((key) => live.has(ackSession(key)));
-    if (kept.length !== this.seen.length) {
-      this.seen = kept;
+    const list = agents();
+    const seen = pruneMarks(this.seen, list);
+    if (seen !== this.seen) {
+      this.seen = seen;
       this.saveSeen();
     }
-    const viewed = this.viewed.filter((key) => live.has(ackSession(key)));
-    if (viewed.length !== this.viewed.length) {
+    const viewed = pruneMarks(this.viewed, list);
+    if (viewed !== this.viewed) {
       this.viewed = viewed;
       this.saveViewed();
     }
+  }
+
+  agentItem(a, list) {
+    const group = a.status === "blocked" ? "attention" : a.status === "working" ? "working" : "done";
+    const sessionId = `agent:${a.address}`;
+    const ackKey = `${sessionId}+${a.seq}`;
+    return {
+      sessionId,
+      agent: a,
+      group,
+      state: officeState(a, null),
+      title: clip(agentName(a), 60) ?? a.address,
+      topic: null,
+      say: bubbleText(a, null),
+      since: a.since,
+      sortDate: a.since,
+      place: clip(a.space_name, 40),
+      terminal: a.address,
+      charKey: a.address,
+      ackKey,
+      viewed: this.viewedOf(ackKey, a.address, list),
+    };
+  }
+
+  buildModel(now) {
+    if (this.demo) return demoModel(now);
+    // Another copy may have marked sessions since this one loaded.
+    this.seen = strings(shared(SEEN_SHARED)) ?? this.seen;
+    this.viewed = strings(shared(VIEWED_SHARED)) ?? this.viewed;
+    this.pruneSeen();
+    const seen = new Set(this.seen);
+    const list = agents();
+    const items = list.map((a) => this.agentItem(a, list)).filter((item) => !(item.group === "done" && seen.has(item.ackKey)));
+
+    const byDate = (direction) => (a, b) => {
+      if (a.sortDate == null && b.sortDate == null) return a.sessionId < b.sessionId ? -1 : 1;
+      if (a.sortDate == null) return 1;
+      if (b.sortDate == null) return -1;
+      if (a.sortDate !== b.sortDate) return direction * (a.sortDate - b.sortDate);
+      return a.sessionId < b.sessionId ? -1 : 1;
+    };
+    const attention = items.filter((item) => item.group === "attention").sort(byDate(1));
+    const working = items.filter((item) => item.group === "working").sort(byDate(1));
+    const done = items.filter((item) => item.group === "done").sort(byDate(-1));
+    return {
+      attention,
+      working,
+      done,
+      counts: { attention: attention.length, working: working.length, done: done.length },
+    };
   }
 
   flash(cx, message, action = null, ms = 4000) {
@@ -802,199 +584,12 @@ export default class CozyOffice extends View {
     this.noticeAction = null;
   }
 
-  // Herdr agents Pulse doesn't list, as cards: blocked -> Needs you, working -> Working,
-  // done and idle -> Done. Claude Code agents are left to Pulse's own rows.
-  agentItems(now, claimed) {
-    const items = [];
-    const list = agents();
-    const present = new Set(list.map((a) => a.address));
-    for (const address of Object.keys(this.since)) if (!present.has(address)) delete this.since[address];
-    for (const a of list) {
-      if (this.since[a.address]?.s !== a.status) this.since[a.address] = { s: a.status, at: now };
-      if (claimed.has(a.address) || a.app === "claude-code") continue;
-      const group = a.status === "blocked" ? "attention" : a.status === "working" ? "working" : "done";
-      const since = this.since[a.address].at;
-      const sessionId = `agent:${a.address}`;
-      const ackKey = `${sessionId}+${a.seq}`;
-      items.push({
-        sessionId,
-        pid: null,
-        agent: a,
-        raw: { status: a.status, cwd: null, name: agentName(a) },
-        bucket: group === "attention" ? "wait" : group,
-        group,
-        title: clip(agentName(a), 60) ?? a.address,
-        since,
-        updatedAt: since,
-        sortDate: since,
-        place: clip(a.space_name, 40),
-        topic: null,
-        prTag: null,
-        extraPRs: [],
-        nowLine: a.program?.name ? `${a.program.name} is working` : null,
-        answer: "Waiting for your reply",
-        prompt: null,
-        replyTail: null,
-        lastSentence: null,
-        background: null,
-        where: { kind: "herdr", terminalId: a.address },
-        terminal: a.address,
-        ackKey,
-        viewed: this.viewedOf(ackKey, a.address, list),
-        badge: "herdr",
-        charKey: a.address,
-      });
-    }
-    return items;
-  }
-
-  buildModel(now) {
-    if (this.demo) return demoModel(now);
-    // Another copy may have marked sessions since this one loaded.
-    this.seen = strings(shared(SEEN_SHARED)) ?? this.seen;
-    this.viewed = strings(shared(VIEWED_SHARED)) ?? this.viewed;
-    const seen = new Set(this.seen);
-    const live = liveTerminals();
-    const claimed = new Set();
-    const items = [];
-    for (const raw of this.sessions) {
-      const background = raw.background ?? { shells: 0, agents: 0, monitors: 0, total: 0 };
-      const terminal = terminalOf(raw, live);
-      if (terminal) claimed.add(terminal.address);
-
-      let bucket;
-      if (raw.status === "waiting") bucket = "wait";
-      else if (raw.status === "busy") {
-        const hasBackground = (background.total ?? 0) > 0;
-        const last = raw.lastMeaningfulAt;
-        bucket = !hasBackground && last && now - last > STALL_MS ? "stall" : "working";
-      } else if (raw.status === "idle") {
-        bucket = "done";
-      } else {
-        bucket = "working";
-      }
-      // A native agent's approval prompt is never on disk; when the agent reports to Herdr, its
-      // blocked status is what tells us the session is waiting for the person.
-      if (raw.agent && raw.agent !== "claude" && terminal) {
-        const spoke = agents().find((entry) => entry.address === terminal.address);
-        if (spoke?.status === "blocked") bucket = "wait";
-      }
-
-      let group = bucket === "wait" || bucket === "stall" ? "attention" : bucket === "done" ? "done" : "working";
-      if (group === "attention" && bucket === "stall" && (this.snoozed[raw.sessionId] ?? 0) > now) {
-        group = "working";
-      }
-
-      const since = raw.statusUpdatedAt ?? raw.startedAt ?? null;
-      const updatedAt = Math.max(raw.statusUpdatedAt ?? 0, raw.lastMeaningfulAt ?? 0) || null;
-      const title = clip(firstNonEmpty(
-        raw.customTitle,
-        raw.agentName,
-        raw.name,
-        raw.lastPrompt ? clip(raw.lastPrompt, 60) : null,
-      ), 60) ?? "Untitled session";
-
-      const location = clip(raw.location, 40);
-      const place = location && normalizeLabel(location) !== normalizeLabel(title) ? location : null;
-      const topic = clip(chosenTitle(raw.customTitle), 120);
-
-      const prs = [];
-      if (raw.pr?.url) prs.push({ url: raw.pr.url, label: raw.pr.label ?? null, number: raw.pr.number ?? 0 });
-      const prTag = prs[0] ? (prs[0].label ?? (prs[0].number ? `#${prs[0].number}` : null)) : null;
-      const extraPRs = prs.slice(1).map((pr) => pr.label ?? (pr.number ? `#${pr.number}` : pr.url)).filter(Boolean);
-
-      const currentAction = clean(raw.currentAction);
-      const lastSentence = clean(raw.lastSentence);
-      let nowLine = null;
-      if (currentAction) nowLine = currentAction;
-      else if (lastSentence) nowLine = lastSentence;
-
-      let answer;
-      if (bucket === "stall") {
-        const quiet = Math.max(1, minutesOf(now - (raw.lastMeaningfulAt ?? since ?? now)));
-        answer = `No new activity for ${quiet} minute${quiet === 1 ? "" : "s"}. Check whether it is stuck`;
-      } else {
-        answer = clean(raw.lastAnswer)
-          ?? (raw.waitingFor === "permission prompt" ? "Waiting for permission approval" : "Waiting for your reply");
-      }
-
-      const ackKey = `${raw.sessionId}+${since != null ? Math.floor(since / 1000) : "none"}`;
-      const sortDate = since ?? updatedAt;
-
-      if (group === "done" && seen.has(ackKey)) continue;
-
-      items.push({
-        sessionId: raw.sessionId,
-        pid: raw.pid,
-        raw,
-        bucket,
-        group,
-        title,
-        since,
-        updatedAt,
-        sortDate,
-        place,
-        topic,
-        prTag,
-        extraPRs,
-        nowLine,
-        answer,
-        replyTail: clean(raw.lastAnswer),
-        lastSentence,
-        background,
-        where: raw.where ?? {},
-        ackKey,
-        viewed: this.viewedOf(ackKey, terminal?.address ?? null),
-        badge: BADGES[raw.where?.kind] ?? null,
-        terminal: terminal?.address ?? null,
-        charKey: terminal?.address ?? raw.sessionId,
-        backgrounded: raw.kind === "bg" && !attachedFocus(raw.where ?? {}),
-      });
-    }
-
-    for (const item of this.agentItems(now, claimed)) {
-      if (item.group === "done" && seen.has(item.ackKey)) continue;
-      items.push(item);
-    }
-
-    const sortAsc = (a, b) => {
-      if (a.sortDate == null && b.sortDate == null) return a.sessionId < b.sessionId ? -1 : 1;
-      if (a.sortDate == null) return 1;
-      if (b.sortDate == null) return -1;
-      if (a.sortDate !== b.sortDate) return a.sortDate - b.sortDate;
-      return a.sessionId < b.sessionId ? -1 : 1;
-    };
-    const sortDesc = (a, b) => {
-      if (a.sortDate == null && b.sortDate == null) return a.sessionId < b.sessionId ? -1 : 1;
-      if (a.sortDate == null) return 1;
-      if (b.sortDate == null) return -1;
-      if (a.sortDate !== b.sortDate) return b.sortDate - a.sortDate;
-      return a.sessionId < b.sessionId ? -1 : 1;
-    };
-
-    // Replies first, then stalls, so Space (which skips stalls) always starts at the leftmost card.
-    const stalled = (item) => (item.bucket === "stall" ? 1 : 0);
-    const attention = items.filter((item) => item.group === "attention").sort((a, b) => stalled(a) - stalled(b) || sortAsc(a, b));
-    const working = items.filter((item) => item.group === "working").sort(sortAsc);
-    const done = items.filter((item) => item.group === "done").sort(sortDesc);
-    return {
-      attention,
-      working,
-      done,
-      counts: { attention: attention.length, working: working.length, done: done.length },
-    };
-  }
-
   matches(item, tokens) {
     if (!tokens.length) return true;
     const fields = [
       item.title,
       item.topic,
       item.place,
-      trailingComponent(item.raw.cwd),
-      item.raw.name,
-      item.prTag,
-      ...item.extraPRs,
     ].filter(Boolean).map(fold);
     return tokens.every((token) => fields.some((field) => field.includes(token)));
   }
@@ -1055,10 +650,7 @@ export default class CozyOffice extends View {
     const noticeAct = shared(NOTICE_ACT_KEY);
     if (noticeAct?.token && noticeAct.token !== this.lastNoticeAct) {
       this.lastNoticeAct = noticeAct.token;
-      if (noticeAct.act === "retry") {
-        this.err = null;
-        this.poll(cx);
-      } else if (noticeAct.act === "undo") {
+      if (noticeAct.act === "undo") {
         this.undoNotice();
       }
       cx.notify();
@@ -1133,19 +725,16 @@ export default class CozyOffice extends View {
 
   acknowledge(item, cx) {
     if (!item) return;
-    let left = false;
-    if (item.group === "done") left = this.markSeen(item, cx);
-    else if (item.group === "attention" && item.bucket === "stall") left = this.snooze(item);
-    if (left && item.sessionId === this.sel) this.cardLeft = true;
+    if (item.group === "done" && this.markSeen(item, cx) && item.sessionId === this.sel) this.cardLeft = true;
   }
 
-  // Space: the session that has waited longest for a reply, cycling on repeat; stalls are skipped.
+  // Space: the session that has waited longest for a reply, cycling on repeat.
   // Shift+Space: every Done card from the right end (the oldest) leftward, cycling on repeat, viewed or
   // not. Dimming only marks a card as opened; ⌫ is what takes one out of the cycle.
   jump(kind, data, cx) {
     let target = null;
     if (kind === "reply") {
-      const candidates = data.model.attention.filter((item) => item.bucket !== "stall");
+      const candidates = data.model.attention;
       if (candidates.length) {
         const at = candidates.findIndex((item) => item.sessionId === this.replyCursor);
         target = at < 0 ? candidates[0] : candidates[(at + 1) % candidates.length];
@@ -1169,12 +758,6 @@ export default class CozyOffice extends View {
     this.reveal(target.sessionId, data);
   }
 
-  snooze(item) {
-    if (!item || item.bucket !== "stall") return false;
-    this.snoozed[item.sessionId] = Date.now() + SNOOZE_MS;
-    return true;
-  }
-
   goTo(item, cx) {
     if (!item) return;
     // The person chose to leave the scene, so the catch does not pull the keyboard back.
@@ -1183,26 +766,6 @@ export default class CozyOffice extends View {
     if (item.group === "done") this.markViewed(item);
     if (item.agent) {
       run("pane.focus", { pane: item.agent.pane });
-      return;
-    }
-    const terminal = terminalOf(item.raw ?? item, liveTerminals());
-    if (terminal) {
-      const pane = panes().find((candidate) => candidate.terminal === terminal.address);
-      run("pane.focus", pane ? { pane: pane.pane } : { terminal: terminal.address });
-      return;
-    }
-    const where = item.where ?? {};
-    if (where.kind === "claude-bg") {
-      const focus = attachedFocus(where);
-      if (focus) {
-        run("pane.focus", focus);
-        return;
-      }
-      // The scan that would report the new attach pane runs seconds later; a second click meanwhile must not open another.
-      const opened = this.attachOpened?.[where.attachId];
-      if (opened && Date.now() - opened < ATTACH_GRACE_MS) return;
-      this.attachOpened = { ...this.attachOpened, [where.attachId]: Date.now() };
-      run("pane.split", { direction: "right", argv: ["claude", "attach", where.attachId] });
       return;
     }
     this.flash(cx, "Not in Herdr — open the session's terminal first");
@@ -1315,170 +878,18 @@ export default class CozyOffice extends View {
       this.publishedNotice = undefined;
       return;
     }
-    const value = this.err
-      ? { tone: "err", text: this.err, action: "Retry" }
-      : this.notice
-        ? { tone: "note", text: this.notice, action: this.noticeAction?.label ?? null }
-        : null;
+    const value = this.notice
+      ? { tone: "note", text: this.notice, action: this.noticeAction?.label ?? null }
+      : null;
     const text = JSON.stringify(value);
     if (text === this.publishedNotice) return;
     this.publishedNotice = text;
     setShared(NOTICE_KEY, value);
   }
 
-  // ---- card ----
-
-  tone(item) {
-    if (item.group === "done") return TONE.done;
-    if (item.group === "working") return TONE.working;
-    return item.bucket === "stall" ? TONE.stall : TONE.needs;
-  }
-
   timeText(item, now) {
     if (item.group === "done") return item.sortDate != null ? agoText(now - item.sortDate) : "";
-    if (item.group === "working") return item.since != null ? shortDuration(now - item.since) : "";
-    if (item.bucket === "stall") return `quiet ${shortDuration(now - (item.raw.lastMeaningfulAt ?? item.since ?? now))}`;
     return item.since != null ? shortDuration(now - item.since) : "";
-  }
-
-  band(item, tone) {
-    const g = this.geo ?? geometry(1);
-    const done = tone === TONE.done;
-    return div().relative().mx(g.BAND_PAD).mt(g.BAND_PAD).h(g.BAND_H).flex_none().rounded(g.BAND_RADIUS).bg(done ? INK.surface : tone.band)
-      .when(done, (element) => element.border(1).border_color(INK.edge))
-      .child(div().id(`face-${faceIndex(item.charKey)}`).absolute().left(g.CHAR_LEFT).top(g.CHAR_TOP).size(22).rounded(6).bg(theme().muted));
-  }
-
-  trayChips(item) {
-    const background = item.group !== "attention" ? backgroundLabel(item.background) : null;
-    return [item.backgrounded ? "Background" : null, background, item.prTag, ...item.extraPRs.slice(0, 1).map((pr) => `+${item.extraPRs.length} ${pr}`)].filter(Boolean);
-  }
-
-  metaText(item) {
-    return [item.place, item.prTag].filter(Boolean).join("  ·  ");
-  }
-
-  // The line under the meta: what a Working session does now, what a waiting one asks, what a Done one said.
-  leadOf(item) {
-    if (item.group === "working") {
-      const waiting = item.raw.status === "shell";
-      if (!waiting && !item.nowLine) return null;
-      return { text: waiting ? "Waiting on background tasks" : item.nowLine, waiting, spinner: !waiting };
-    }
-    if (item.group === "attention") return { text: item.answer, waiting: false, spinner: false };
-    return item.replyTail ? { text: item.replyTail, waiting: false, spinner: false } : null;
-  }
-
-  // Herdr is where nearly every session runs, so only another host earns a badge.
-  kindBadge(item) {
-    return item.badge && item.badge !== "herdr" ? item.badge : null;
-  }
-
-  // The message slot: what the session says now, else its last prompt in the quiet colour.
-  messageOf(item) {
-    const lead = this.leadOf(item);
-    const text = cleanMessage(lead?.text);
-    if (text) return { text, quiet: Boolean(lead.waiting), spinner: Boolean(lead.spinner) };
-    const prompt = item.raw.lastPrompt;
-    if (!prompt) return null;
-    const quiet = cleanMessage(prompt.replace(/\[Image #\d+\]/g, " ").replace(/(?:~|\/)[\w.-]*(?:\/[\w.-]+){2,}/g, " "));
-    return quiet ? { text: `↳ ${quiet}`, quiet: true, spinner: false } : null;
-  }
-
-  card(item, selected, now, focused = false) {
-    const g = this.geo ?? geometry(1);
-    const tone = this.tone(item);
-    const timeText = this.timeText(item, now);
-    const message = this.messageOf(item);
-    const chips = this.trayChips(item);
-    const tray = chips.length > 0 || Boolean(this.kindBadge(item));
-    const topic = wrapLines(item.topic ?? item.title, g.TEXT.topic, g.TEXT_W, 2);
-    const budget = cardBudget({ topicLines: topic.length, tray }, g);
-    const spin = Boolean(message?.spinner);
-    const lines = message ? wrapLines(message.text, g.TEXT.message, g.TEXT_W, budget.msgLines, spin ? 15 * g.k : 0) : [];
-
-    const accent = selected ? selectedTone(focused) : null;
-    const titleColor = accent?.title ?? INK.t1;
-    const msgColor = message?.quiet ? INK.t3 : INK.t2;
-    const body = [
-      v_flex().flex_none().children(topic.map((text) => div().h(g.TOPIC_LINE).truncate().text_size(g.TEXT.topic)
-        .line_height(`${g.TOPIC_LINE}px`).font_family(FONT).font_semibold().text_color(titleColor).child(text))),
-    ];
-    if (lines.length) {
-      body.push(v_flex().flex_none().mt(g.MSG_MT).children(lines.map((text, index) => h_flex().h(g.MSG_LINE).min_w(0).items_center()
-        .when(index === 0 && spin, (row) => row.child(svg("mods/workspace-chrome/spinner.svg").size(g.SPINNER).flex_none().mr(g.MSG_SPINNER_MR)
-          .text_color(TONE.working.dot).spin(900)))
-        .child(div().min_w(0).truncate().text_size(g.TEXT.message).line_height(`${g.MSG_LINE}px`).font_family(BODY_FONT)
-          .font_weight(400).text_color(msgColor).child(text)))));
-    }
-    body.push(div().flex_1().min_h(0));
-    if (tray) {
-      body.push(h_flex().h(g.TRAY_H).flex_none().mb(g.TRAY_MB).gap(g.TRAY_GAP).items_center().min_w(0).overflow_hidden()
-        .children(chips.map((label) => h_flex().h(g.CHIP_H).flex_none().px(g.CHIP_PAD).rounded(g.CHIP_RADIUS).items_center().bg(INK.chipBg)
-          .child(div().text_size(g.TEXT.chip).font_family(FONT).font_bold().text_color(INK.t2).child(label))))
-        .when(Boolean(this.kindBadge(item)), (element) => element.child(
-          h_flex().h(g.CHIP_H).flex_none().px(g.CHIP_PAD).rounded(g.CHIP_RADIUS).items_center().bg(INK.chipBg)
-            .child(div().text_size(g.TEXT.badge).font_family(FONT).font_bold().text_color(INK.t2).child(item.badge)))));
-    }
-    body.push(h_flex().h(g.FOOT_H).flex_none().gap(g.FOOT_GAP).items_center().min_w(0)
-      .child(div().flex_1().min_w(0).truncate().text_size(g.TEXT.foot).font_family(FONT).font_semibold().text_color(INK.t3)
-        .child(footerOf(item)))
-      .child(div().flex_none().text_size(g.TEXT.foot).font_family(FONT).font_semibold().text_color(INK.t3).child(timeText)));
-
-    return h_flex().id(`card-${item.sessionId}`).w(g.CARD_W).h(g.CARD_H).flex_none()
-      .rounded(g.CARD_RADIUS).bg(INK.surface).overflow_hidden().cursor_pointer()
-      .border(selected ? 2 : 1).border_color(accent?.border ?? INK.edge)
-      .when(!selected, (element) => element.hover((style) => style.border_color(INK.line)))
-      .when(item.group === "done" && item.viewed && !selected, (element) => element.opacity(0.55))
-      .tooltip(cardTooltip(item.topic, item.title, [this.metaText(item), tone.label]))
-      .child(v_flex().w(g.CARD_W - (selected ? 4 : 2)).flex_none().h_full()
-        .child(this.band(item, tone))
-        .child(v_flex().flex_1().min_h(0).pt(g.BODY_PT).px(g.BODY_PAD).pb(g.BODY_PB).children(body)));
-  }
-
-  laneColumn(group) {
-    const g = this.geo ?? geometry(1);
-    const lane = laneParts(group);
-    return v_flex().w(g.LANE_W).flex_none().items_center().pt(half(8 * g.k)).gap(half(2 * g.k)).tooltip(lane.tip)
-      .child(dot(lane.color, g.DOT))
-      .child(div().text_size(g.TEXT.groupCount).font_family(FONT).font_bold().text_color(INK.t3).child(lane.count));
-  }
-
-  moreTile(count) {
-    const g = this.geo ?? geometry(1);
-    return v_flex().id("cc-more").w(g.MORE_W).h(g.CARD_H).flex_none().rounded(g.CARD_RADIUS).items_center().justify_center().gap(g.MORE_GAP)
-      .border(1).border_color(INK.line).bg(INK.chrome).cursor_pointer()
-      .hover((style) => style.bg(INK.rule))
-      .child(div().text_size(g.TEXT.moreCount).font_family(FONT).font_weight(800).text_color(INK.t2).child(`+${count}`))
-      .child(div().text_size(g.TEXT.moreLabel).font_family(FONT).font_bold().text_color(INK.t2).child("more done"));
-  }
-
-  stripView(data) {
-    const g = this.geo ?? geometry(1);
-    const strip = this.buildStrip(data);
-    const chipFilter = shared("cozy-filter");
-    const filtering = Array.isArray(chipFilter) && chipFilter.length > 0;
-    if (!strip.length) {
-      return h_flex().h(g.STRIP_H).flex_none().w_full().items_center().justify_center()
-        .child(div().text_size(g.TEXT.empty).font_family(FONT).font_bold().text_color(INK.t3)
-          .child(emptyText(this.query, filtering)));
-    }
-    const now = data.now;
-    const focused = Boolean(this.handle?.is_focused?.());
-    // A head entry's lead already counts the lane column, which is drawn inside it.
-    const draw = (entry) => h_flex().h_full().flex_none().w(entry.w).pl(entry.head ? entry.lead - g.LANE_W : entry.lead).items_start()
-      .when(entry.head, (el) => el.child(this.laneColumn(entry.group)))
-      .child(entry.kind === "more" ? this.moreTile(entry.count) : this.card(entry.item, entry.item.sessionId === this.sel, now, focused));
-    return div().relative().w_full().h(g.STRIP_H).flex_none()
-      .child(h_virtual_list(STRIP_ID, strip.length, strip.map((entry) => entry.w),
-        (index) => strip[index]?.key ?? String(index),
-        (range) => strip.slice(range.start, range.end).map(draw))
-        .on_item_click((key, cx) => this.clickStrip(key, cx))
-        .track_scroll(this.scroll).size_full())
-      .on_scroll_wheel((event, cx) => this.wheelRow(strip.map((entry) => entry.w), event, cx))
-      .on_mouse_move((event) => this.trackStrip(event))
-      .child(edgeFade("left", g.PAD_X))
-      .child(edgeFade("right", g.PAD_X));
   }
 
   // The list only scrolls by item, so both wheel kinds still move whole cards, and the offset

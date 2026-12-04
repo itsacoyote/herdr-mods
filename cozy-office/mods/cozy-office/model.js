@@ -26,3 +26,12 @@ export function bubbleText(agent, scan) {
   const sentence = scan?.lastSentence;
   return typeof sentence === "string" && sentence ? sentence : agent.title;
 }
+
+// Seen/viewed marks look like `agent:<address>+<seq>`. agents() is empty right after a start, so an
+// empty list prunes nothing.
+export function pruneMarks(marks, agentList) {
+  if (!agentList.length) return marks;
+  const live = new Set(agentList.map((agent) => `agent:${agent.address}`));
+  const kept = marks.filter((mark) => live.has(mark.slice(0, mark.lastIndexOf("+")) || mark));
+  return kept.length === marks.length ? marks : kept;
+}

@@ -14,14 +14,12 @@ const ROWS = [
 ];
 
 export function demoItems(now = Date.now()) {
-  return ROWS.map(([id, space, state, title, message, mins, last]) => {
+  return ROWS.map(([id, space, state, title, , mins, last]) => {
     const group = state === "needs" || state === "approve" ? "attention" : state === "done" || state === "idle" ? "done" : "working";
     return {
-      sessionId: id, ackKey: id, group, bucket: group === "attention" ? "wait" : group === "done" ? "done" : "working",
-      raw: { waitingFor: state === "approve" ? "permission prompt" : state === "needs" ? "reply" : null, cwd: `/demo/${space}`, name: title },
-      viewed: state === "idle", title, topic: title, message, answer: group === "attention" ? message : null, lastSentence: last,
-      terminal: null, since: now - mins * MIN, sortDate: now - mins * MIN,
-      extraPRs: [], where: {}, background: { total: 0 },
+      sessionId: id, ackKey: id, group, state, title, topic: null, say: last,
+      viewed: state === "idle", terminal: null, folder: `/demo/${space}`,
+      since: now - mins * MIN, sortDate: now - mins * MIN,
     };
   });
 }
