@@ -157,6 +157,11 @@ test("nameText drops the leading symbols a terminal title carries", () => {
   assert.equal(nameText("\u2733 "), "");
 });
 
+test("nameText keeps a path's leading ~ or / so the name can tell a path from a topic", () => {
+  assert.equal(nameText("\u2733 ~/work/api"), "~/work/api");
+  assert.equal(nameText("/usr/local"), "/usr/local");
+});
+
 test("the working bubble drops the title's leading symbols, like the name does", () => {
   assert.equal(bubbleText({ status: "working", title: "\u2733 Fix login" }, null), "Fix login");
   assert.equal(bubbleText({ status: "done", title: "\u2733 Fix login" }, null), "Fix login");

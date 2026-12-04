@@ -91,7 +91,9 @@ test("no repeating timer callback starts scan.sh", () => {
   for (const cb of timerCallbacks) assert.ok(!cb.includes("scan.sh"), "scan.sh inside a timer callback");
 
   // The scan path is only reached through callers of scanFn; none of those may sit in a timer callback.
-  const callers = [...src.matchAll(/(?:async )?(?:function )?(\w+)\s*\([^)]*\)\s*\{/g)].map((m) => ({ name: m[1], start: m.index }));
+  // Owners are top-level functions and class methods (2-space indent), never an inner `if (...) {`.
+  const callers = [...src.matchAll(/^(?:(?:async )?function (\w+)|  (?:async )?(?!(?:if|for|while|switch|catch)\b)(\w+))\s*\([^)]*\)\s*\{/gm)]
+    .map((m) => ({ name: m[1] ?? m[2], start: m.index }));
   const calls = [...src.matchAll(new RegExp(`\\b${scanFn}\\(`, "g"))].map((m) => m.index);
   assert.ok(calls.length > 0, `${scanFn} is never called`);
   const queued = new Set();
@@ -100,6 +102,7 @@ test("no repeating timer callback starts scan.sh", () => {
     assert.ok(owner, "scan call outside a function");
     queued.add(owner.name);
   }
+  assert.ok(queued.has("pumpQueue"), `scan callers found: ${[...queued].join(", ")}`);
   for (const cb of timerCallbacks) {
     for (const name of queued) {
       assert.ok(!new RegExp(`\\b${name}\\(`).test(cb), `timer callback calls ${name}, which reaches scan.sh`);

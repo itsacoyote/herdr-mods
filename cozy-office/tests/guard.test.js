@@ -59,6 +59,13 @@ test("replaces the fast timer with one watcher while hidden", () => {
   assert.equal(live().length, 1);
 });
 
+test("a timer slower than the watcher keeps its own period while hidden", () => {
+  const { makeCx, fire, tasks } = setup();
+  visibleEvery(makeCx("root"), 30000, () => {}, () => false);
+  fire(tasks[0]);
+  assert.equal(tasks[1].ms, 30000);
+});
+
 test("uses a 2000 ms watcher by default", () => {
   const { makeCx, fire, tasks } = setup();
   visibleEvery(makeCx("root"), 500, () => {}, () => false);

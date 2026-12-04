@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveTarget, scanArgs } from "../mods/cozy-office/scan.js";
+import { foregroundOf, resolveTarget, scanArgs } from "../mods/cozy-office/scan.js";
 import { scanPlan } from "../mods/cozy-office/model.js";
 
 const scanPath = fileURLToPath(new URL("../mods/cozy-office/scan.sh", import.meta.url));
@@ -345,8 +345,9 @@ test("the scan plan of a claude agent runs through scan.sh as the script expects
   const fx = fixture(t);
   writeRecord(fx.root, 4242, { status: "waiting", waitingFor: "permission prompt" });
   const agent = { address: "a1", app: "claude-code", program: { key: "claude" } };
-  const terminals = [{ address: "a1", cwd: CWD, foreground: { pid: 4242, cwd: CWD } }];
-  const result = run(fx, scanArgs(await resolveTarget(scanPlan(agent, terminals), async () => null)));
+  const terminals = [{ address: "a1", cwd: CWD }];
+  const hcGet = async (address) => foregroundOf(JSON.stringify({ address, foreground: { argv: ["claude"], cwd: CWD, pid: 4242 } }));
+  const result = run(fx, scanArgs(await resolveTarget(scanPlan(agent, terminals), hcGet)));
   assert.equal(result.status, 0, result.stderr);
   const out = parse(result);
   assert.equal(out.ok, true);

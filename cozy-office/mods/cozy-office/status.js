@@ -49,21 +49,20 @@ export function takeRunnable(state, { visible, now }) {
   }
   if (!oldest) return idle;
 
-  const scan = { address: oldest.address, key: oldest.entry.key };
+  const scan = { address: oldest.address, key: oldest.entry.key, startedAt: now };
   return {
     state: {
       agents: { ...agents, [oldest.address]: { ...oldest.entry, pending: false } },
-      inflight: { ...scan, startedAt: now },
+      inflight: scan,
     },
     scan,
   };
 }
 
+// An expired scan whose exec outlived its timeout can still finish; startedAt keeps it from
+// clearing the retry that replaced it.
 export function finish(state, scan, result) {
-  const inflight =
-    state.inflight && state.inflight.address === scan.address && state.inflight.key === scan.key
-      ? null
-      : state.inflight;
+  const inflight = state.inflight?.startedAt === scan.startedAt ? null : state.inflight;
   const entry = state.agents[scan.address];
   if (!entry || entry.key !== scan.key) return { state: { ...state, inflight }, accepted: false };
   return {

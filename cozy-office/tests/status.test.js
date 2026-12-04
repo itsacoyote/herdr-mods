@@ -153,6 +153,17 @@ test("a result for an agent whose key changed after the scan started is discarde
   const outcome = finish(changed, run.scan, "stale");
   assert.equal(outcome.accepted, false);
   assert.equal(resultFor(outcome.state, "a"), null);
+  assert.equal(ready(outcome.state, 500 + DEBOUNCE_MS).scan.key, "a|4000");
+});
+
+test("a late finish from an expired scan does not clear the newer in-flight scan", () => {
+  let state = observe(initialState(), [agent("a", "blocked", 1), agent("b", "blocked", 2)], 0);
+  const first = ready(state, DEBOUNCE_MS);
+  const retry = ready(first.state, DEBOUNCE_MS + INFLIGHT_MS);
+  assert.equal(retry.scan.address, "a");
+  state = finish(retry.state, first.scan, "late").state;
+  assert.notEqual(state.inflight, null);
+  assert.equal(ready(state, DEBOUNCE_MS + INFLIGHT_MS + 1).scan, null);
 });
 
 test("an agent that leaves the list is dropped from pending and cache", () => {
@@ -207,7 +218,7 @@ test("an expired in-flight scan is queued again when the status is unchanged", (
   const state = observe(initialState(), [agent("a", "blocked")], 0);
   const first = ready(state, DEBOUNCE_MS);
   const again = ready(first.state, DEBOUNCE_MS + INFLIGHT_MS);
-  assert.deepEqual(again.scan, first.scan);
+  assert.deepEqual([again.scan.address, again.scan.key], [first.scan.address, first.scan.key]);
 });
 
 test("an expired in-flight scan is not queued again after the status changed", () => {

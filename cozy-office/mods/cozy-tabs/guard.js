@@ -15,7 +15,7 @@ export function visibleEvery(cx, ms, fn, isVisible, { watchMs = 2000, onResume }
   };
 
   const startWatcher = (c) => {
-    live = c.timer.every(watchMs, (watchCx) => {
+    live = c.timer.every(Math.max(ms, watchMs), (watchCx) => {
       if (cancelled || !isVisible()) return;
       live.cancel();
       onResume?.(watchCx);

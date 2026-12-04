@@ -38,7 +38,7 @@ export function displayText(value, max) {
 
 // Agent titles lead with a status glyph; the name and the bubble both show the words after it.
 export function nameText(text) {
-  return String(text ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  return String(text ?? "").replace(/^[^\p{L}\p{N}~/]+/u, "").trim();
 }
 
 const BUBBLE_TITLE_MAX = 200;
