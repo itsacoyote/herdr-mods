@@ -1489,11 +1489,6 @@ export default class CozyOffice extends View {
     cx.notify();
   }
 
-  emptyMessage() {
-    const chipFilter = shared("cozy-filter");
-    return emptyText(this.query, Array.isArray(chipFilter) && chipFilter.length > 0);
-  }
-
   officeJump(kind, cx) {
     this.jump(kind, this.viewData(), cx);
     this.camFocus = true;

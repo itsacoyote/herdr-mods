@@ -426,7 +426,7 @@ export function officeView(view, items, now, { mini = false } = {}) {
   if (!input.sessions.length) {
     chrome.push(div().id("o-empty").absolute().left(0).right(0).bottom(14).flex().justify_center()
       .child(div().px(12).h(26).flex().items_center().rounded(13).bg(t.chip).border(1).border_color(t.line)
-        .text_size(12).font_family(FONT).font_bold().text_color(t.chipMuted).child(view.emptyMessage?.() ?? "All quiet for now")));
+        .text_size(12).font_family(FONT).font_bold().text_color(t.chipMuted).child("All quiet for now")));
   }
 
   // Pinch and ⌘ + scroll zoom about the pointer, and dragging the room moves the view, here and in
