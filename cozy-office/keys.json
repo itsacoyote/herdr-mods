@@ -1,0 +1,5 @@
+{
+  "layout:cozy-office": {
+    "ctrl-alt-p": "cozy-office.toggle"
+  }
+}

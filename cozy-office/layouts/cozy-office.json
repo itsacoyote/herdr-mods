@@ -37,19 +37,6 @@
           }
         },
         {
-          "id": "rail-accounts",
-          "type": "block",
-          "size": {
-            "px": 300
-          },
-          "content": {
-            "mod": "cozy-accounts",
-            "props": {
-              "role": "rail"
-            }
-          }
-        },
-        {
           "id": "rail-buttons",
           "type": "block",
           "size": {
