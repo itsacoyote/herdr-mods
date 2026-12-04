@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 
 TAIL_BYTES = 256 * 1024
 JSON_MAX_BYTES = 1024 * 1024
@@ -31,7 +32,8 @@ ETIME_RE = re.compile(r"^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$")
 DAY_DIR_RE = re.compile(r"\d{1,4}")
 ROLLOUT_RE = re.compile(r"rollout-.*\.jsonl")
 ANSI_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]")
-CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]")
+# Controls, format (bidi, zero-width, tags), surrogates, private-use, unassigned, line/paragraph separators.
+HIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
 
 
 def usage():
@@ -59,7 +61,7 @@ def clean(value, limit):
     value = text(value)
     if value is None:
         return None
-    value = CONTROL_RE.sub("", ANSI_RE.sub("", value)).strip()
+    value = "".join(ch for ch in ANSI_RE.sub("", value) if unicodedata.category(ch) not in HIDDEN_CATEGORIES).strip()
     return value[:limit] if value else None
 
 
@@ -167,13 +169,18 @@ def last_sentence(raw):
     return None
 
 
+def is_tool_result(content):
+    """Tool results are the only user records inside a turn; any other user record starts a new one."""
+    return isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+
+
 def transcript_sentence(path):
     texts = []
     for record in json_records(read_tail(path)):
         message = record.get("message")
         if not isinstance(message, dict):
             continue
-        if record.get("type") == "user" and isinstance(message.get("content"), str):
+        if record.get("type") == "user" and not is_tool_result(message.get("content")):
             texts = []
         elif record.get("type") == "assistant" and isinstance(message.get("content"), list):
             for block in message["content"]:

@@ -48,7 +48,8 @@ const assistant = (text) =>
   });
 
 const filler = (bytes) => {
-  const line = JSON.stringify({ type: "user", message: { content: "x".repeat(1000) } }) + "\n";
+  const line =
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: "x".repeat(1000) }] } }) + "\n";
   return line.repeat(Math.ceil(bytes / line.length));
 };
 
@@ -236,6 +237,12 @@ test("a claude turn with no assistant text after the last prompt reports a null 
   const toolResult = JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } });
   writeTranscript(fx.root, [assistant("Previous answer."), prompt].join("\n") + "\n");
   assert.equal(parse(run(fx, ["claude", "4242"])).lastSentence, null);
+  const imagePrompt = JSON.stringify({
+    type: "user",
+    message: { content: [{ type: "text", text: "Look at this" }, { type: "image", source: {} }] },
+  });
+  writeTranscript(fx.root, [assistant("Previous answer."), imagePrompt].join("\n") + "\n");
+  assert.equal(parse(run(fx, ["claude", "4242"])).lastSentence, null);
   writeTranscript(fx.root, [prompt, assistant("Working on it."), toolResult].join("\n") + "\n");
   assert.equal(parse(run(fx, ["claude", "4242"])).lastSentence, "Working on it.");
 });
@@ -243,13 +250,16 @@ test("a claude turn with no assistant text after the last prompt reports a null 
 test("control characters and ANSI escapes are stripped and the sentence is capped", (t) => {
   const fx = fixture(t);
   writeRecord(fx.root, 4242, { waitingFor: "perm\u001b[31mission\u0007 prompt" });
-  const dirty = "Done \u001b[1;31mfor\u001b[0m real\u0000\u0007\u200b\u202e\u2066\ufeff\u2028now" + " very".repeat(200) + ".";
+  const dirty =
+    "Done \u001b[1;31mfor\u001b[0m real\u0000\u0007\u200b\u202e\u2066\ufeff\u061c\u2060\u00ad\u180e\u{e0041}\u2028now" +
+    " very".repeat(200) +
+    ".";
   writeTranscript(fx.root, assistant(dirty) + "\n");
   const out = parse(run(fx, ["claude", "4242"]));
   assert.equal(out.waitingFor, "permission prompt");
   assert.ok(out.lastSentence.length <= 400);
   assert.match(out.lastSentence, /^Done for real now very/);
-  assert.doesNotMatch(out.lastSentence, /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069\ufeff]/);
+  assert.doesNotMatch(out.lastSentence, /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}]/u);
 });
 
 test("no file is created under HOME or TMPDIR", (t) => {
