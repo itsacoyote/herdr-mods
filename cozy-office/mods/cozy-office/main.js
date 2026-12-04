@@ -280,7 +280,7 @@ export default class CozyOffice extends View {
           else handKeys(pipOn(this.demo) ? "pip" : "office", this.demo, null);
           cx.notify();
         } else if (command === "toggle") {
-          // Bound to ctrl-alt-p by the "layout:cozy-office" section of keys.json (see README).
+          // Bound to ctrl-alt-p by the "layout:cozy-office" section of keys.json.
           if (this.handle.is_focused()) this.leaveKeys();
           else this.grabKeys(cx);
           cx.notify();
