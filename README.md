@@ -83,9 +83,9 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
 4. If you renamed a mod, update the `mod` names inside the layout JSON.
 
-5. If the item has a `keys.json`, merge it as in "Install a mod" step 4. If you renamed the layout, also rename its `layout:<name>` section to `layout:<new-name>`.
+5. If you renamed the layout, rename its `layout:<name>` section in the keys you merged to `layout:<new-name>`.
 
-6. Switch to it. Press the key bound to `layout.switch` (`cmd-shift-l` on macOS) to switch back.
+6. Switch to it. Press the key bound to `layout.switch` to switch back (see `~/.config/herdr-app/keys.json`; `cmd-shift-l` on my Mac).
 
    ```bash
    herdr-app do layout.switch:<new-name>
@@ -93,9 +93,10 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
 ## Remove
 
-1. If the layout is shown, switch away first with the `layout.switch` key (`cmd-shift-l` on macOS).
+1. If the layout is shown, switch away first with the key bound to `layout.switch`.
 2. Delete the copied mod folders and the layout file.
 3. Remove the keys you merged from the item's `keys.json`.
+4. Delete `~/.config/herdr-app/data/<name>/` to remove what the mod stored.
 
 ## Notes
 

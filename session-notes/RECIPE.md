@@ -8,14 +8,14 @@ Herdr's own `main` window with one extra column on the right: a Markdown note fo
 
 - Everything from Herdr's `main` layout, unchanged: sidebar, tab bar, the sheet with the active tab's panes, and the Files/Changes panel when it is open.
 - A notes column at the right edge of the sheet, after the Files/Changes panel: 300px wide (resizable from 220px to 640px), 1px top and bottom padding, on the same surface as the sheet. With Pane gaps at 4, 8 or 12 it gets the same rounded corners and gap as the Files panel.
-- Header, 32px tall, 14px side padding, 12.5px text: "Notes" in medium weight on the left (foreground color; the theme's accent color while you type in the note), the current tab's name on the right in the theme's dim color, cut off with an ellipsis when too long. Unnamed tabs show their position number, for example "2".
+- Header, 32px tall, 14px side padding, 12.5px text: "Notes" in medium weight on the left (foreground color; the theme's accent color while the note has the keyboard), the current tab's name on the right in the theme's dim color, cut off with an ellipsis when too long. Unnamed tabs show their position number, for example "2".
 - Below the header, the rest of the column is a Markdown editor: no line numbers, long lines wrap, the font family and size from Settings. Headings and list markers use the accent color, inline code ansi2, links ansi4, quotes dim, code-block tokens the ansi palette. All colors come from the theme, so light and dark both read.
 - An empty note shows "Notes for this tab…" in the dim color over the editor's top-left corner.
 - With no tab shown, the column says "No tab selected" in the dim color.
 
 ## How it behaves
 
-- **Typing** saves the note 300 ms after the last keystroke. Switching tabs, leaving the editor, and closing the window save at once. Clearing all text deletes the stored note.
+- **Typing** saves the note 300 ms after the last keystroke. Switching tabs, leaving the editor, quitting Herdr and switching layout save at once. Clearing all text deletes the stored note.
 - **Switching tabs** shows the other tab's note. Undo does not bring back text from the previous tab.
 - **Closing a tab** deletes its note within about a minute. A check runs every 30 seconds and deletes a note only when two checks in a row saw the same, non-empty set of tabs with every machine ready, and only for a machine that is still listed. While a remote machine is loading or offline, nothing is deleted.
 - **Keys:**
@@ -23,7 +23,7 @@ Herdr's own `main` window with one extra column on the right: a Markdown note fo
   - `cmd-alt-left` / `cmd-alt-right` (your `pane.go` keys) move into and out of the notes column. Moving in puts the cursor in the note.
   - `Esc` in the note gives the keyboard back to the pane.
   - Clicking anywhere in the column puts the cursor in the note.
-- **Theme or light/dark change** recolors the note at once and keeps the cursor and your place.
+- **Theme or light/dark change** recolors the note at once and keeps the cursor where it was.
 - No agent statuses, hovers or animations: the column only follows the shown tab.
 
 ## Built from
@@ -42,6 +42,7 @@ Herdr's own `main` window with one extra column on the right: a Markdown note fo
 ## Watch out
 
 - **It must be a layout, not only a mod.** A new mod with `"place": "right"` is not docked into the shipped `main` layout, live or after a restart. Herdr's own layouts are replaced on every start. This clone does not get later changes to `main`.
+- **Herdr edits this layout file.** Once installed it is a personal layout, so a mod you add later with a `place` other than `"none"` is docked into it (Herdr writes a new block into `layouts/session-notes.json`). That is why `session-notes` itself uses `"place": "none"`.
 - **`corners` only work on rows, columns and stacks.** The notes area is a `column` around the `block` so the Pane gaps option can round it like the Files panel.
 - **Props choose the storage file.** With no props, notes live in `~/.config/herdr-app/data/session-notes/store.json`. Adding props to the block moves storage to `store-<hash>.json` and every existing note seems to disappear.
 - **Notes are plain text** in that file. Don't keep secrets in them.
@@ -59,10 +60,12 @@ Herdr's own `main` window with one extra column on the right: a Markdown note fo
 3. Text typed in tab A is gone from view in tab B (which shows the placeholder if empty) and is back, unchanged, in tab A.
 4. `cmd-z` right after switching to tab B does not bring back tab A's text.
 5. After quitting Herdr (`cmd-q`) and opening it again, every open tab's note is back.
-6. After closing a tab with a note and waiting 60 seconds, its `note:<tabId>` entry is gone from `~/.config/herdr-app/data/session-notes/store.json`; other notes are unchanged.
+6. After closing a tab with a note and waiting 90 seconds, its `note:<tabId>` entry is gone from `~/.config/herdr-app/data/session-notes/store.json`; other notes are unchanged.
 7. Clearing a note's text removes its entry from that file.
 8. `cmd-shift-n` hides the column; pressing it again shows it with the note unchanged.
-9. With the cursor in the note, `cmd-alt-left` moves exactly one pane; `Esc` in the note gives the keyboard back to the pane.
+9. From the terminal, `cmd-alt-right` puts the cursor in the note and typed text appears there; with the cursor in the note, `cmd-alt-left` moves exactly one pane; `Esc` in the note gives the keyboard back to the pane.
 10. Settings > Look > Pane gaps at 4, then off, shows no layout error.
 11. Switching light/dark while typing recolors the note and the cursor stays in it.
-12. `node --test tests/` passes.
+12. `store.json` is byte-identical before and after running `herdr-app check ~/.config/herdr-app/mods/session-notes`.
+13. The `layout.switch` key switches back to `main`.
+14. `node --test tests/` passes.
