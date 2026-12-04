@@ -1,6 +1,6 @@
 # herdr-mods
 
-My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it) and a `preview.png`. You can install one by copying files into `~/.config/herdr-app/`.
+My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it) and a preview image (`preview.png` for a mod, `layouts/<name>.png` for a layout). You can install one by copying files into `~/.config/herdr-app/`.
 
 ## Items
 
@@ -23,8 +23,8 @@ A layout item:
 ```
 <item>/
   RECIPE.md
-  preview.png
   layouts/<name>.json
+  layouts/<name>.png  # preview image, optional
   mods/<name>/        # one folder for each mod the layout needs
   themes/             # optional
   keys.json           # optional

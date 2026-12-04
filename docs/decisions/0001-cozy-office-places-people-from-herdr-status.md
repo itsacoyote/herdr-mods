@@ -73,6 +73,8 @@ for every agent in a Herdr terminal (OSC 7501), and Herdr re-renders a mod when 
 - A working bubble shows the topic, not the running tool.
 - Agents without a reader (not Claude, not Codex) and agents on other machines show the terminal
   title, and `!` when blocked.
-- Mapping an agent to its Claude session needs the agent terminal's process id
-  (`terminals()[i].foreground.pid`, as upstream uses it). If it is missing, the fallback above
-  applies.
+- Mapping an agent to its Claude session needs the agent terminal's process id. `terminals()`
+  has no `foreground` block (it matches `hc ls --json`), so the mod runs
+  `hc get <address> --json` once per scan, with a 5 s limit, and reads `foreground.pid` and
+  `foreground.cwd`. The address must start with a letter or digit. If no pid is found, the
+  fallback above applies.
