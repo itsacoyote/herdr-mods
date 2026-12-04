@@ -1,3 +1,5 @@
+import { displayText } from "./model.js";
+
 // The strip copy only keeps the PiP open; demo items are fixed and never scan.
 export function ownsQueue({ role, demo, sceneShown }) {
   return role !== "strip" && !demo && sceneShown;
@@ -8,8 +10,6 @@ export function scanArgs({ kind, pid, cwd }) {
   return kind === "codex" ? [kind, String(pid), cwd] : [kind, String(pid)];
 }
 
-const stringOrNull = (value, max) => (typeof value === "string" ? value.slice(0, max) : null);
-
 export function parseScanLine(stdout) {
   let parsed;
   try {
@@ -18,7 +18,7 @@ export function parseScanLine(stdout) {
     return null;
   }
   if (!parsed || typeof parsed !== "object" || parsed.ok !== true) return null;
-  return { waitingFor: stringOrNull(parsed.waitingFor, 100), lastSentence: stringOrNull(parsed.lastSentence, 400) };
+  return { waitingFor: displayText(parsed.waitingFor, 100), lastSentence: displayText(parsed.lastSentence, 400) };
 }
 
 // `hc get <address> --json` carries the foreground process; `hc ls --json` does not.

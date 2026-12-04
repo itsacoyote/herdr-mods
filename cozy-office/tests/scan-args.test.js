@@ -108,3 +108,9 @@ test("a codex plan with no cwd does not resolve", async () => {
   assert.equal(await resolveTarget({ kind: "codex", address: "t1", pid: 7, cwd: null }, never), null);
   assert.equal(await resolveTarget({ kind: "codex", address: "t1", pid: null, cwd: null }, async () => ({ pid: 7, cwd: null })), null);
 });
+
+test("a scanned sentence with emoji is clipped by code point and stays well formed", () => {
+  const out = parseScanLine(JSON.stringify({ ok: true, waitingFor: null, lastSentence: "a" + "\u{1F600}".repeat(399) }));
+  assert.equal(Array.from(out.lastSentence).length, 400);
+  assert.equal(out.lastSentence.isWellFormed(), true);
+});

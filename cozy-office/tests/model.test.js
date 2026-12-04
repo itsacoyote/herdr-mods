@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bubbleText, officeState, pruneMarks, scanPlan } from "../mods/cozy-office/model.js";
+import { bubbleText, displayText, officeState, pruneMarks, scanPlan } from "../mods/cozy-office/model.js";
 
 const agent = (overrides = {}) => ({
   address: "a1",
@@ -122,4 +122,31 @@ test("pruning returns the same list when every mark is live", () => {
 test("a mark without a seq is pruned by its whole address", () => {
   const marks = ["agent:a1", "agent:gone"];
   assert.deepEqual(pruneMarks(marks, [{ address: "a1" }]), ["agent:a1"]);
+});
+
+test("displayText cuts by code point, so an emoji is never split into a lone surrogate", () => {
+  const out = displayText("a" + "\u{1F600}".repeat(399), 400);
+  assert.equal(Array.from(out).length, 400);
+  assert.equal(out.isWellFormed(), true);
+});
+
+test("displayText removes control, format and lone surrogate characters", () => {
+  assert.equal(displayText("ab\u202Ecd\u200Bef\u0007g\uD800h", 100), "abcdefgh");
+});
+
+test("displayText folds line breaks and runs of space into one space", () => {
+  assert.equal(displayText("  one\n\ttwo\u2028three  ", 100), "one two three");
+});
+
+test("displayText gives null for a non-string or text that cleans to nothing", () => {
+  assert.equal(displayText(undefined, 10), null);
+  assert.equal(displayText(42, 10), null);
+  assert.equal(displayText(" \u200B\n ", 10), null);
+});
+
+test("the bubble of a working agent is its title, cleaned and clipped", () => {
+  const agent = { status: "working", title: "x\u202E" + "y".repeat(500) };
+  const out = bubbleText(agent, null);
+  assert.equal(out.startsWith("xy"), true);
+  assert.equal(Array.from(out).length, 200);
 });

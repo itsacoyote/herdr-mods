@@ -25,10 +25,23 @@ export function officeState(agent, scan) {
   return agent.status;
 }
 
+// Any program in a terminal can set its title, so it gets the same cleaning scan.sh applies to
+// transcript text. Clipping by code point keeps an emoji from splitting into a lone surrogate.
+const INVISIBLE_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}]/gu;
+export function displayText(value, max) {
+  if (typeof value !== "string") return null;
+  const text = value.replace(INVISIBLE_RE, (ch) => (/\s/.test(ch) ? " " : "")).trim().split(/\s+/).join(" ");
+  if (!text) return null;
+  const chars = Array.from(text);
+  return chars.length > max ? chars.slice(0, max).join("") : text;
+}
+
+const BUBBLE_TITLE_MAX = 200;
 export function bubbleText(agent, scan) {
-  if (agent.status === "working") return agent.title;
+  const title = displayText(agent.title, BUBBLE_TITLE_MAX);
+  if (agent.status === "working") return title;
   const sentence = scan?.lastSentence;
-  return typeof sentence === "string" && sentence ? sentence : agent.title;
+  return typeof sentence === "string" && sentence ? sentence : title;
 }
 
 // Seen marks look like `agent:<address>+<seq>`. agents() is empty right after a start, so an

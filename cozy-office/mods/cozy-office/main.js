@@ -6,7 +6,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
 import { demoModel, demoFocus } from "./demo.js";
-import { bubbleText, officeState, pruneMarks, scanPlan } from "./model.js";
+import { bubbleText, displayText, officeState, pruneMarks, scanPlan } from "./model.js";
 import { initialState, observe, takeRunnable, finish, resultFor, wakeDelay, SCAN_TIMEOUT_MS } from "./status.js";
 import { ownsQueue, parseScanLine, scanArgs, foregroundOf, resolveTarget } from "./scan.js";
 import {
@@ -98,18 +98,6 @@ function sameViewport(a, b) {
   return a.width === b.width && a.height === b.height;
 }
 
-function clean(value) {
-  if (typeof value !== "string") return null;
-  const collapsed = value.trim().split(/\s+/).join(" ");
-  return collapsed || null;
-}
-
-function clip(value, limit) {
-  const text = clean(value);
-  if (!text) return null;
-  return text.length > limit ? text.slice(0, limit) : text;
-}
-
 function fold(value) {
   const decomposed = String(value ?? "").normalize("NFKD");
   return Array.from(decomposed).filter((ch) => {
@@ -165,10 +153,10 @@ function agentItem(agent, result) {
     agent,
     group: agent.status === "blocked" ? "attention" : agent.status === "working" ? "working" : "done",
     state: officeState(agent, result),
-    title: clip(agentName(agent), 60) ?? agent.address,
+    title: displayText(agentName(agent), 60) ?? agent.address,
     say: bubbleText(agent, result),
     since: agent.since,
-    place: clip(agent.space_name, 40),
+    place: displayText(agent.space_name, 40),
     terminal: agent.address,
     ackKey: `${sessionId}+${agent.seq}`,
   };
