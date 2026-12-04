@@ -17,10 +17,21 @@ export const allReady = (machines) =>
 
 const sameMembers = (a, b) => a.size === b.size && [...a].every((id) => b.has(id));
 
+const machineOf = (tabId) => {
+  const slash = tabId.indexOf("/");
+  return slash === -1 ? null : tabId.slice(0, slash);
+};
+
 // Deleting a note is unrecoverable, so prune only when two consecutive
-// all-ready passes saw the same non-empty tab set.
-export const notesToPrune = ({ noteTabIds, liveIds, ready, previous }) => {
-  if (!previous || !previous.allReady || !ready) return [];
-  if (liveIds.size === 0 || !sameMembers(previous.liveIds, liveIds)) return [];
-  return noteTabIds.filter((id) => !liveIds.has(id));
+// all-ready passes saw the same non-empty tab set, and only notes whose
+// machine is listed: an unlisted machine's tabs may not be loaded yet.
+// `next` is returned so callers store exactly the state the next pass checks.
+export const notesToPrune = ({ noteTabIds, liveIds, machines, previous }) => {
+  const ready = allReady(machines);
+  const next = { liveIds, ready };
+  if (previous?.ready !== true || !ready) return { prune: [], next };
+  if (liveIds.size === 0 || !sameMembers(previous.liveIds, liveIds)) return { prune: [], next };
+  const listed = new Set(machines.map((machine) => machine.name));
+  const prune = noteTabIds.filter((id) => !liveIds.has(id) && listed.has(machineOf(id)));
+  return { prune, next };
 };

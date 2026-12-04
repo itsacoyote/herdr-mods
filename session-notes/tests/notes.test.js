@@ -9,7 +9,16 @@ import {
   notesToPrune,
 } from "../mods/session-notes/notes.js";
 
-const stable = (ids) => ({ liveIds: new Set(ids), allReady: true });
+const LOCAL = [{ name: null, layout: "ready" }];
+const readyPass = (ids) => ({ liveIds: new Set(ids), ready: true });
+const prune = (over) =>
+  notesToPrune({
+    noteTabIds: ["gone"],
+    liveIds: new Set(["a"]),
+    machines: LOCAL,
+    previous: readyPass(["a"]),
+    ...over,
+  }).prune;
 
 test('noteKey prefixes the tab id with "note:"', () => {
   assert.equal(noteKey("t1"), "note:t1");
@@ -54,11 +63,10 @@ test("liveTabIds collects tab ids from every space", () => {
 });
 
 test("notesToPrune returns ids of notes whose tab is gone when the tab set is stable and all machines are ready", () => {
-  const result = notesToPrune({
+  const result = prune({
     noteTabIds: ["a", "gone"],
     liveIds: new Set(["a", "b"]),
-    ready: true,
-    previous: stable(["a", "b"]),
+    previous: readyPass(["a", "b"]),
   });
   assert.deepEqual(result, ["gone"]);
 });
@@ -74,51 +82,44 @@ test("allReady returns false while any machine is loading or unavailable", () =>
 });
 
 test("notesToPrune returns nothing when the current pass is not all-ready", () => {
-  const result = notesToPrune({
-    noteTabIds: ["gone"],
-    liveIds: new Set(["a"]),
-    ready: false,
-    previous: stable(["a"]),
-  });
-  assert.deepEqual(result, []);
+  assert.deepEqual(prune({ machines: [{ name: null, layout: "loading" }] }), []);
 });
 
 test("notesToPrune returns nothing on the first all-ready pass after a loading pass, even if the tab set is unchanged", () => {
-  const result = notesToPrune({
-    noteTabIds: ["gone"],
-    liveIds: new Set(["a"]),
-    ready: true,
-    previous: { liveIds: new Set(["a"]), allReady: false },
-  });
-  assert.deepEqual(result, []);
+  assert.deepEqual(prune({ previous: { liveIds: new Set(["a"]), ready: false } }), []);
+});
+
+test("notesToPrune ignores a previous state whose ready flag is not exactly true", () => {
+  assert.deepEqual(prune({ previous: { liveIds: new Set(["a"]), ready: allReady } }), []);
 });
 
 test("notesToPrune returns nothing when there are no live tabs", () => {
-  const result = notesToPrune({
-    noteTabIds: ["gone"],
-    liveIds: new Set(),
-    ready: true,
-    previous: stable([]),
-  });
-  assert.deepEqual(result, []);
+  assert.deepEqual(prune({ liveIds: new Set(), previous: readyPass([]) }), []);
 });
 
 test("notesToPrune returns nothing on the first pass (no previous tab set)", () => {
-  const result = notesToPrune({
-    noteTabIds: ["gone"],
-    liveIds: new Set(["a"]),
-    ready: true,
-    previous: null,
-  });
-  assert.deepEqual(result, []);
+  assert.deepEqual(prune({ previous: null }), []);
 });
 
 test("notesToPrune returns nothing when the tab set changed since the previous pass", () => {
-  const result = notesToPrune({
-    noteTabIds: ["gone"],
-    liveIds: new Set(["a", "b"]),
-    ready: true,
-    previous: stable(["a"]),
-  });
-  assert.deepEqual(result, []);
+  assert.deepEqual(prune({ liveIds: new Set(["a", "b"]) }), []);
+  assert.deepEqual(
+    prune({ liveIds: new Set(["a", "c"]), previous: readyPass(["a", "b"]) }),
+    [],
+  );
+});
+
+test("notesToPrune keeps notes of a machine missing from machines()", () => {
+  assert.deepEqual(prune({ noteTabIds: ["box/t9"] }), []);
+});
+
+test("notesToPrune prunes a remote note when its machine is listed and ready", () => {
+  const machines = [...LOCAL, { name: "box", layout: "ready" }];
+  assert.deepEqual(prune({ noteTabIds: ["box/t9"], machines }), ["box/t9"]);
+});
+
+test("notesToPrune returns the pass state the next call must receive as previous", () => {
+  const liveIds = new Set(["a"]);
+  const { next } = notesToPrune({ noteTabIds: [], liveIds, machines: LOCAL, previous: null });
+  assert.deepEqual(next, { liveIds, ready: true });
 });
