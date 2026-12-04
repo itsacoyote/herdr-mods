@@ -32,8 +32,8 @@ ETIME_RE = re.compile(r"^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$")
 DAY_DIR_RE = re.compile(r"\d{1,4}")
 ROLLOUT_RE = re.compile(r"rollout-.*\.jsonl")
 ANSI_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]")
-# Controls, format (bidi, zero-width, tags), surrogates, private-use, unassigned, line/paragraph separators.
-HIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
+# Not "Cn" (unassigned): macOS's built-in Python 3.9 has Unicode 13 and reports newer emoji as unassigned.
+HIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}
 
 
 def usage():

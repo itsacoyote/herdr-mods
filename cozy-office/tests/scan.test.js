@@ -262,6 +262,13 @@ test("control characters and ANSI escapes are stripped and the sentence is cappe
   assert.doesNotMatch(out.lastSentence, /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}]/u);
 });
 
+test("accented, CJK and emoji text survives cleaning unchanged", (t) => {
+  const fx = fixture(t);
+  writeRecord(fx.root, 4242);
+  writeTranscript(fx.root, assistant("Le café 漢字 😀 🫠 est prêt.") + "\n");
+  assert.equal(parse(run(fx, ["claude", "4242"])).lastSentence, "Le café 漢字 😀 🫠 est prêt.");
+});
+
 test("no file is created under HOME or TMPDIR", (t) => {
   const fx = fixture(t);
   writeRecord(fx.root, 4242, { waitingFor: "permission prompt" });
