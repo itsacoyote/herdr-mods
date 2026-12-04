@@ -101,6 +101,7 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 ## Notes
 
 - Copying is the supported way to install. Symlinking a mod folder into `~/.config/herdr-app/mods/` is not tested; it is unknown whether Herdr's hot reload follows symlinks.
+- Any edit to `~/.config/herdr-app/keys.json`, including a merge from an item, makes the whole file yours: Herdr stops adding new default shortcuts to it on upgrade.
 - Herdr writes `jsconfig.json` and `.d.ts` files into mod folders. They are git-ignored here. Never commit Herdr's `.d.ts` files.
 - If keys or a layout break, Herdr keeps the last good version and writes `<name>.error`. `ctrl-alt-shift-escape` moves the shown layout and `keys.json` aside (`*.reset-<time>`) and returns to the default `main` layout.
 - Herdr's own manual is `~/.config/herdr-app/AGENTS.md`. It is not in this repo. The section "Layouts and mods other people made" covers the `RECIPE.md` format and sharing (repo topics `herdr-mod` and `herdr-layout`).

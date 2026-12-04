@@ -7,11 +7,11 @@ Herdr's own `main` window with one extra column on the right: a Markdown note fo
 ## What you see
 
 - Everything from Herdr's `main` layout, unchanged: sidebar, tab bar, the sheet with the active tab's panes, and the Files/Changes panel when it is open.
-- A notes column at the right edge of the sheet, after the Files/Changes panel: 300px wide (resizable from 220px to 640px), 1px top and bottom padding, on the same surface as the sheet. With Pane gaps at 4, 8 or 12 it gets the same rounded corners and gap as the Files panel.
+- A notes column at the right edge of the sheet, after the Files/Changes panel: 300px wide (resizable from 220px to 640px). With Pane gaps off: a 1px divider in the theme's `border` color on its left, 1px top and bottom padding, inside the sheet's 11px rounded corners. With Pane gaps at 4, 8 or 12: no divider, no padding, its own 11px rounded corners on the theme's `background` color, separated by the gap, like the Files panel.
 - Header, 32px tall, 14px side padding, 12.5px text: "Notes" in medium weight on the left (foreground color; the theme's accent color while the note has the keyboard), the current tab's name on the right in the theme's dim color, cut off with an ellipsis when too long. Unnamed tabs show their position number, for example "2".
 - Below the header, the rest of the column is a Markdown editor: no line numbers, long lines wrap, the font family and size from Settings. Headings and list markers use the accent color, inline code ansi2, links ansi4, quotes dim, code-block tokens the ansi palette. All colors come from the theme, so light and dark both read.
-- An empty note shows "Notes for this tab…" in the dim color over the editor's top-left corner.
-- With no tab shown, the column says "No tab selected" in the dim color.
+- An empty note shows "Notes for this tab…" in the dim color, 8px from the top and 12px from the left, in the Settings font and size.
+- With no tab shown, the column says "No tab selected" in the dim color, 13px text, 12px top and 14px side padding.
 
 ## How it behaves
 
