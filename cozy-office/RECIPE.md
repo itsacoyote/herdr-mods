@@ -7,7 +7,7 @@ A Herdr layout where every agent is a person in a small isometric office. The wi
 - The whole window uses the `cozy-office-light` or `cozy-office-dark` theme. It has no title bar. The traffic lights sit at 14px, 16px. Terminals have 14px top and bottom padding and 12px side padding.
 - Left column, 248px wide (resizable from 200px to 320px), on the `chrome` color. It is a directory tree:
   - One row per space, in Herdr's own order, with an accent bar when active, the space name and the number of agents (a dash when there are none).
-  - Below each space, one row per agent: a round face picture (24 faces, chosen from the agent's address), a status dot, the agent's name, and the time since its last status change.
+  - Below each space, one row per agent: a rounded square face picture (24 faces, chosen from the agent's address), a status dot, the agent's name, and the time since its last status change.
   - A hollow ring beside a space means a shell there has sat at its prompt for 10 minutes.
   - At the bottom, 52px tall: a button for a new space and a button for settings.
 - Right column, with 8px padding and an 8px gap:
@@ -56,7 +56,7 @@ In the left column, clicking a space selects it; clicking an agent focuses its p
 - `keys.json`: `{ "layout:cozy-office": { "ctrl-alt-p": "cozy-office.toggle" } }`.
 - `mods/cozy-office/` (`mod.json`: `place: "none"`, `focusable: true`). `props().role` is `"strip"` (keeps the PiP open) or `"pip"` (the PiP window itself, opened with `openOverlay`); no role means the office view.
   - `main.js`: the view; builds one item per agent from `agents()`.
-  - `status.js`, `scan.js`, `model.js`: pure functions with no imports: change detection and the one-at-a-time scan queue (`status.js`); scan arguments and reading the scan line (`scan.js`); which agent has a scan plan, the state (`approve` or `needs`), and the bubble text.
+  - `status.js`, `scan.js`, `model.js`: pure functions that import nothing from Herdr (`scan.js` uses `displayText` from `model.js`): change detection and the one-at-a-time scan queue (`status.js`); scan arguments and reading the scan line (`scan.js`); which agent has a scan plan, the state (`approve` or `needs`), and the bubble text.
   - `place.js`, `zoom.js`, `pip.js`, `pipgrace.js`, `office-view.js`: where people stand, the camera, the PiP window, the rule for reopening it, and the drawing.
   - `guard.js`: stops repeating timers while the Herdr window is hidden.
   - `demo.js`: invented people for preview pictures (`props().demo`).

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bubbleText, displayText, officeState, pruneMarks, scanPlan } from "../mods/cozy-office/model.js";
+import { bubbleText, displayText, doneCycle, emptyText, nameText, officeState, pruneMarks, scanPlan } from "../mods/cozy-office/model.js";
 
 const agent = (overrides = {}) => ({
   address: "a1",
@@ -149,4 +149,30 @@ test("the bubble of a working agent is its title, cleaned and clipped", () => {
   const out = bubbleText(agent, null);
   assert.equal(out.startsWith("xy"), true);
   assert.equal(Array.from(out).length, 200);
+});
+
+test("nameText drops the leading symbols a terminal title carries", () => {
+  assert.equal(nameText("\u2733 Fix login"), "Fix login");
+  assert.equal(nameText("Fix login"), "Fix login");
+  assert.equal(nameText("\u2733 "), "");
+});
+
+test("the working bubble drops the title's leading symbols, like the name does", () => {
+  assert.equal(bubbleText({ status: "working", title: "\u2733 Fix login" }, null), "Fix login");
+  assert.equal(bubbleText({ status: "done", title: "\u2733 Fix login" }, null), "Fix login");
+});
+
+test("the empty office says a search found no one instead of all quiet", () => {
+  assert.equal(emptyText(""), "All quiet for now");
+  assert.equal(emptyText("zed"), "No one matches \u201Czed\u201D");
+});
+
+test("Shift+Space cycles only finished people, oldest first, not fresh idle sessions", () => {
+  const group = [
+    { sessionId: "a", state: "done" },
+    { sessionId: "b", state: "idle" },
+    { sessionId: "c", state: "done" },
+  ];
+  assert.deepEqual(doneCycle(group).map((item) => item.sessionId), ["c", "a"]);
+  assert.deepEqual(doneCycle([{ sessionId: "b", state: "idle" }]), []);
 });

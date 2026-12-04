@@ -36,12 +36,26 @@ export function displayText(value, max) {
   return chars.length > max ? chars.slice(0, max).join("") : text;
 }
 
+// Agent titles lead with a status glyph; the name and the bubble both show the words after it.
+export function nameText(text) {
+  return String(text ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+}
+
 const BUBBLE_TITLE_MAX = 200;
 export function bubbleText(agent, scan) {
-  const title = displayText(agent.title, BUBBLE_TITLE_MAX);
+  const title = displayText(nameText(agent.title), BUBBLE_TITLE_MAX);
   if (agent.status === "working") return title;
   const sentence = scan?.lastSentence;
   return typeof sentence === "string" && sentence ? sentence : title;
+}
+
+export function emptyText(query) {
+  return query ? `No one matches \u201C${query}\u201D` : "All quiet for now";
+}
+
+// The done group also holds idle people, and a fresh session is idle before it finishes anything.
+export function doneCycle(group) {
+  return group.filter((item) => item.state === "done").reverse();
 }
 
 // Seen marks look like `agent:<address>+<seq>`. agents() is empty right after a start, so an

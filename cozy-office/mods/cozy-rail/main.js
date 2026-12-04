@@ -252,7 +252,7 @@ export default class CozyRail extends View {
       return h_flex().id(`agent-${a.address}`).h(28).flex_none().ml(8).mr(6).pl(18).pr(8)
         .gap(8).items_center().rounded(8).cursor_pointer()
         .hover((h) => h.bg(t.hover))
-        .tooltip([agentName(a), topic, needs ? "Needs you" : status, ago].filter(Boolean).join(" · "))
+        .tooltip([topic, needs ? "Needs you" : status, ago].filter(Boolean).join(" · "))
         .on_click(() => { if (!this.demo) run("pane.focus", a.pane ? { pane: a.pane } : { terminal: a.address }); })
         .child(div().relative().flex_none().size(22)
           .child(div().size(22).rounded(7).overflow_hidden()

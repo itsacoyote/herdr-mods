@@ -3,6 +3,7 @@
 import { div, image } from "gpui-kit";
 import { agents, spaces, shared, setShared, theme, settings } from "herdr";
 import { layout, camera, signPlates, shadowBox } from "./place.js";
+import { emptyText } from "./model.js";
 import { LOOK, lookCamera, zoomAt, panBy, panStep, pinchFactor, wheelFactor } from "./zoom.js";
 
 export const PIP_KEY = "cozy-office.pip";
@@ -417,7 +418,7 @@ export function officeView(view, items, now, { mini = false } = {}) {
   if (!input.sessions.length) {
     chrome.push(div().id("o-empty").absolute().left(0).right(0).bottom(14).flex().justify_center()
       .child(div().px(12).h(26).flex().items_center().rounded(13).bg(t.chip).border(1).border_color(t.line)
-        .text_size(12).font_family(FONT).font_bold().text_color(t.chipMuted).child("All quiet for now")));
+        .text_size(12).font_family(FONT).font_bold().text_color(t.chipMuted).child(emptyText(view.query))));
   }
 
   // Pinch and ⌘ + scroll zoom about the pointer, and dragging the room moves the view, here and in
@@ -552,7 +553,7 @@ function memo(view, t, s, focus, sx, sy, W, H, now, bandTop = BAND) {
   let left = sx(focus.head[0]) + 46, top = Math.max(bandTop, sy(focus.head[1]) - 30);
   if (left + w > W - 10) left = Math.max(10, sx(focus.head[0]) - 46 - w);
   top = Math.min(top, Math.max(bandTop, H - 150));
-  const message = item.say || "";
+  const message = sayMessage(item.say);
   return div().id("o-memo").absolute().left(left).top(top).w(w).p(12).flex().flex_col().gap(6).rounded(12)
     .bg(t.memo).border(1).border_color(t.line).shadow_md()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -566,7 +567,7 @@ function memo(view, t, s, focus, sx, sy, W, H, now, bandTop = BAND) {
       .text_color(t.chipMuted).line_height("16px").max_h(48).overflow_hidden().child(message)))
     .child(div().flex().gap(10).pt(2)
       .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("↩ open"))
-      .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("⌫ done")));
+      .when(item.group === "done", (el) => el.child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("⌫ dismiss"))));
 }
 
 const FENCE = /^\s*(?:```|~~~)/;

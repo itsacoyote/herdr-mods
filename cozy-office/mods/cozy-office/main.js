@@ -6,7 +6,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
 import { demoModel, demoFocus } from "./demo.js";
-import { bubbleText, displayText, officeState, pruneMarks, scanPlan } from "./model.js";
+import { bubbleText, displayText, doneCycle, nameText, officeState, pruneMarks, scanPlan } from "./model.js";
 import { initialState, observe, takeRunnable, finish, resultFor, wakeDelay, SCAN_TIMEOUT_MS } from "./status.js";
 import { ownsQueue, parseScanLine, scanArgs, foregroundOf, resolveTarget } from "./scan.js";
 import {
@@ -122,7 +122,7 @@ function agoText(ms) {
 
 // The tower's session name: the terminal title without leading symbols, else the tab, else the program.
 function agentName(a) {
-  const live = String(a.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  const live = nameText(a.title);
   if (live && !/^[~/]/.test(live) && !live.includes("@") && live !== a.program?.name) return live;
   return a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.program?.name ?? a.address;
 }
@@ -440,7 +440,7 @@ export default class CozyOffice extends View {
     this.seen = [...this.seen, item.ackKey];
     this.saveSeen();
     const key = item.ackKey;
-    if (cx) this.flash(cx, "Marked as seen", { label: "Undo", run: () => {
+    if (cx) this.flash(cx, "Dismissed", { label: "Undo", run: () => {
       this.seen = this.seen.filter((candidate) => candidate !== key);
       this.saveSeen();
     } }, UNDO_MS);
@@ -464,7 +464,7 @@ export default class CozyOffice extends View {
         this.replyCursor = target.sessionId;
       }
     } else {
-      const candidates = [...data.model.done].reverse();
+      const candidates = doneCycle(data.model.done);
       if (candidates.length) {
         const at = candidates.findIndex((item) => item.sessionId === this.doneCursor);
         target = at < 0 ? candidates[0] : candidates[(at + 1) % candidates.length];
@@ -1072,7 +1072,7 @@ export default class CozyOffice extends View {
     return div().id("o-pip-keys").absolute().left(PIP_GRIP + 2).right(PIP_GRIP + 2).bottom(6).h(20).flex().justify_center()
       .child(div().max_w_full().h(20).px(8).flex().items_center().rounded(10).bg(INK.surface).border(1).border_color(INK.line)
         .child(div().min_w(0).truncate().text_size(11).font_family(FONT).font_bold().text_color(INK.t2)
-          .child("⌥←→↑↓ Edge · −/= Size · P Office · ? Keys · Esc")));
+          .child("⌥←→↑↓ Edge · −/= Size · ⌃⌥P Back · ? Keys · Esc")));
   }
 
   // ---- the band's search and the strip copy ----
