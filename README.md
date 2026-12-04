@@ -1,6 +1,10 @@
 # herdr-mods
 
-My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it) and a `preview.png`. You can install one by copying files into `~/.config/herdr-app/`.
+My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared publicly. Each one lives in its own folder, with a `RECIPE.md` (a brief to rebuild it). You can install one by copying files into `~/.config/herdr-app/`.
+
+## Items
+
+- [`session-notes/`](session-notes/RECIPE.md) — layout: Herdr's `main` window plus a right-side column with a Markdown note for each tab.
 
 ## Layout of an item
 
@@ -9,9 +13,9 @@ A mod item:
 ```
 <item>/
   RECIPE.md
-  preview.png
   mods/<name>/        # mod.json, main.js, ...
   keys.json           # optional
+  tests/              # optional, not installed
 ```
 
 A layout item:
@@ -19,9 +23,10 @@ A layout item:
 ```
 <item>/
   RECIPE.md
-  preview.png
   layouts/<name>.json
   mods/<name>/        # one folder for each mod the layout needs
+  keys.json           # optional
+  tests/              # optional, not installed
 ```
 
 Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo root and are named after the item; the root itself has no `mods/` or `layouts/` folder.
@@ -38,7 +43,7 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
    Never overwrite an existing folder. If the name is taken, pick a free `<new-name>`. Otherwise `<new-name>` is `<name>`.
 
-3. Copy only the mod folder, not `RECIPE.md` or `preview.png`:
+3. Copy only the mod folder, not `RECIPE.md`:
 
    ```bash
    cp -R <item>/mods/<name> ~/.config/herdr-app/mods/<new-name>
@@ -76,7 +81,9 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
 4. If you renamed a mod, update the `mod` names inside the layout JSON.
 
-5. Switch to it. Press `ctrl-shift-l` to switch back.
+5. If you renamed the layout, rename its `layout:<name>` section in the keys you merged to `layout:<new-name>`.
+
+6. Switch to it. Press the key bound to `layout.switch` to switch back (see `~/.config/herdr-app/keys.json`; `cmd-shift-l` on my Mac).
 
    ```bash
    herdr-app do layout.switch:<new-name>
@@ -84,13 +91,15 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
 ## Remove
 
-1. If the layout is shown, switch away first with `ctrl-shift-l`.
+1. If the layout is shown, switch away first with the key bound to `layout.switch`.
 2. Delete the copied mod folders and the layout file.
 3. Remove the keys you merged from the item's `keys.json`.
+4. For each mod folder you deleted in step 2, delete `~/.config/herdr-app/data/<new-name>/` (the installed name, not the item's original name) to remove what that mod stored.
 
 ## Notes
 
 - Copying is the supported way to install. Symlinking a mod folder into `~/.config/herdr-app/mods/` is not tested; it is unknown whether Herdr's hot reload follows symlinks.
+- Any edit to `~/.config/herdr-app/keys.json`, including a merge from an item, makes the whole file yours: Herdr stops adding new default shortcuts to it on upgrade.
 - Herdr writes `jsconfig.json` and `.d.ts` files into mod folders. They are git-ignored here. Never commit Herdr's `.d.ts` files.
 - If keys or a layout break, Herdr keeps the last good version and writes `<name>.error`. `ctrl-alt-shift-escape` moves the shown layout and `keys.json` aside (`*.reset-<time>`) and returns to the default `main` layout.
 - Herdr's own manual is `~/.config/herdr-app/AGENTS.md`. It is not in this repo. The section "Layouts and mods other people made" covers the `RECIPE.md` format and sharing (repo topics `herdr-mod` and `herdr-layout`).
