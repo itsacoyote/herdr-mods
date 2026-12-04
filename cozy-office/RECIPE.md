@@ -40,7 +40,7 @@ What moves:
 Keys:
 
 - `ctrl-alt-p` (only in this layout, from `keys.json`) gives the keyboard to the office, or gives it back to the pane it came from.
-- While the office has the keyboard: left and right arrows choose a person; `⌥` with left or right chooses the first or last person; `Enter` goes to that person's pane; `Space` goes to the agent that waited longest for you; `Shift+Space` goes through the done agents, oldest first; `Backspace` marks a done agent as seen (an Undo notice shows in the tab bar, also `cmd-z`); typing letters searches people; `?` lists the keys; `Esc` leaves search, then the selection, then gives the keyboard back.
+- While the office has the keyboard: left and right arrows choose a person; `⌥` with left or right chooses the first or last person; `Enter` goes to that person's pane; `Space` goes to the agent that waited longest for you; `Shift+Space` goes through the done agents, oldest first; `Backspace` dismisses a done or idle person (hides them until Herdr reports a new change for that agent); an Undo notice in the tab bar, also `cmd-z`, brings them back; typing letters searches people; `?` lists the keys; `Esc` leaves search, then the selection, then gives the keyboard back.
 - On the PiP: `⌥` with an arrow moves it to that edge of the terminal area; `-`, `=` (or `+`) and `0` make it smaller, larger and default size. Dragging its top band moves it. Pinch, or `cmd` with the scroll wheel, zooms; dragging the room pans.
 - Commands that `keys.json` can bind: `cozy-office.toggle`, `zoom_in`, `zoom_out`, `zoom_reset`, `pan_left`, `pan_right`, `pan_up`, `pan_down`, `pip_left`, `pip_right`, `pip_up`, `pip_down`, `pip_grow`, `pip_shrink`, `pip_size_reset`.
 
@@ -66,12 +66,12 @@ In the left column, clicking a space selects it; clicking an agent focuses its p
 - `mods/cozy-tabs/` (`place: "none"`): the tab bar, cloned from Herdr's shipped `tabs` 0.1.12. Has `guard.js`, window button pictures and an Apache-2.0 `LICENSE`.
 - `mods/cozy-pane/` (`place: "none"`): the pane header, cloned from Herdr's shipped `pane`. Has an Apache-2.0 `LICENSE` and the pane button pictures.
 - `herdr` functions used:
-  - `cozy-office`: `run`, `settings`, `panes`, `agents`, `terminals`, `focused`, `nextCommand`, `props`, `shared`, `setShared`, `openOverlay`, `closeOverlay`, `layout`, `exec`, `appHome`, `window`, `checking`, plus `spaces` and `theme` in `office-view.js`.
+  - `cozy-office`: `run`, `settings`, `panes`, `agents`, `terminals`, `focused`, `nextCommand`, `props`, `shared`, `setShared`, `openOverlay`, `closeOverlay`, `layout`, `exec`, `hc`, `appHome`, `window`, `checking`, plus `spaces` and `theme` in `office-view.js`.
   - `cozy-rail`: `spaces`, `agents`, `terminals`, `panes`, `run`, `openOverlay`, `props`, `theme`, `window`, `checking`.
   - `cozy-tabs`: `spaces`, `panes`, `run`, `openOverlay`, `theme`, `window`, `shared`, `setShared`, `layout`, `props`, `checking`.
   - `cozy-pane`: `panes`, `props`, `run`, `theme`, `home`.
 - Herdr commands called with `run`: `pane.focus`, `pane.go`, `space.select`, `space.new`, `app.settings`, `tab.select`, `tab.close`, `tab.move`, `layout.select`, `layout.show`, `layout.hide`, `window.close`, `window.minimize`, `window.maximize`.
-- Programs run: `sh` (to start `scan.sh`, 5 second limit), `python3` (inside `scan.sh`), and `ps -o etime= -p <pid>` (inside `scan.sh`, for Codex only). Nothing else.
+- Programs run: `hc get <address> --json` (once per scan, only when Herdr's terminal list has no foreground process for that agent), `sh` (to start `scan.sh`, 5 second limit), `python3` (inside `scan.sh`), and `ps -o etime= -p <pid>` (inside `scan.sh`, for Codex only). Nothing else.
 - Upstream: https://github.com/lcalmsky/herdr-cozy-office at commit `672293e5282444623a756ce6b583f86f7eee7854`. This copy changed:
   - Removed the `rail-accounts` block and the `cozy-accounts` and `cozy-editor` mods.
   - Removed the author's own features: the tmux, Orca, Jira and Slack code, links and pages chips, Korean text, account display and the usage and repo polling.
@@ -87,8 +87,8 @@ In the left column, clicking a space selects it; clicking an agent focuses its p
 ## Watch out
 
 - **Install the theme files too.** The layout names `cozy-office-light` and `cozy-office-dark`. Copy `themes/*.json` to `~/.config/herdr-app/themes/` without overwriting. If you rename a theme, change `theme.light` and `theme.dark` in the layout.
-- **What it reads.** Only when an agent's status changes, `scan.sh` reads `~/.claude/sessions/<pid>.json` and the last 256 KB of that session's transcript (Claude), or the newest rollout file of that folder (Codex). It writes no files. It opens no network connection. It never reads `*.key` files.
-- **`foreground.pid` is not documented in `herdr.d.ts`.** The mod reads it from the terminal record that `terminals()` returns. If it is missing, the bubble shows the agent's terminal title instead of the last sentence. The pid, and for Codex the folder, are passed to `scan.sh` as arguments, never in a shell string.
+- **What it reads.** Only when an agent's status changes, `scan.sh` reads `~/.claude/sessions/<pid>.json` and the last 256 KB of that session's transcript (Claude). For Codex it lists the 4 newest `~/.codex/sessions/<year>/<month>/<day>` folders, reads up to 512 KB from the start of up to 50 rollout files changed since the process started (to match `session_meta.cwd` to the agent's folder), then reads the last 256 KB of the matching rollout. It also runs `ps -o etime= -p <pid>` to find when the process started. It writes no files. It opens no network connection. It never reads `*.key` files.
+- **`foreground.pid` is not documented in `herdr.d.ts`.** `terminals()` is described as `hc ls --json`, which has no `foreground` block; `hc get <address> --json` does. The mod uses the `terminals()` block if it is there. Otherwise it runs `hc get <address> --json` once per scan, after checking that the address has only letters, digits, `:`, `_` and `-`. If that gives no pid, the bubble shows the agent's terminal title instead of the last sentence. The pid, and for Codex the folder, are passed to `scan.sh` as arguments, never in a shell string.
 - **Two Codex agents in the same folder can show each other's last message.** `scan.sh` picks the newest rollout file for that folder that changed since the process started. It cannot tell two sessions in one folder apart.
 - **The working bubble shows the terminal title,** not the last sentence. Agents on other machines (an address with `/`) and agents that are not Claude or Codex also show the title.
 - **It never changes your setup.** No space is moved and no tab is renamed. Names are only displayed.

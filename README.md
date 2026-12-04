@@ -26,6 +26,8 @@ A layout item:
   preview.png
   layouts/<name>.json
   mods/<name>/        # one folder for each mod the layout needs
+  themes/             # optional
+  keys.json           # optional
 ```
 
 Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo root and are named after the item; the root itself has no `mods/` or `layouts/` folder.
@@ -76,6 +78,12 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 
    ```bash
    cp -n <item>/layouts/<name>.json ~/.config/herdr-app/layouts/<new-name>.json
+   ```
+
+   If the layout has a preview image (`<item>/layouts/<name>.png`), copy it the same way, with the same free-name check:
+
+   ```bash
+   cp -n <item>/layouts/<name>.png ~/.config/herdr-app/layouts/<new-name>.png
    ```
 
 4. If you renamed a mod, update the `mod` names inside the layout JSON.
