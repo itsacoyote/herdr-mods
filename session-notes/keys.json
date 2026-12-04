@@ -1,0 +1,5 @@
+{
+  "layout:session-notes": {
+    "cmd-shift-n": "layout.toggle:session-notes"
+  }
+}
