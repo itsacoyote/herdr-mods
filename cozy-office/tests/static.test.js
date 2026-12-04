@@ -146,6 +146,19 @@ test("the only exec call in the item is the scan.sh call in cozy-office main.js"
   assert.deepEqual(importers.map(rel), ["mods/cozy-office/main.js"]);
 });
 
+test("the only hc call in the item is `hc get <address> --json` inside scanOnce", () => {
+  const calls = hits(/(?<![.\w])hc\(/);
+  assert.equal(calls.length, 1, calls.join("\n"));
+  assert.ok(calls[0].startsWith("mods/cozy-office/main.js:") && calls[0].includes('"get"') && calls[0].includes('"--json"'), calls[0]);
+
+  const src = read("mods", "cozy-office", "main.js");
+  const scanOnce = /async function scanOnce\([^)]*\)\s*\{[\s\S]*?\n\}\n/.exec(src)?.[0] ?? "";
+  assert.match(scanOnce, /(?<![.\w])hc\(/);
+
+  const importers = itemFiles.filter((f) => f.endsWith(".js") && /import\s*\{[^}]*\bhc\b[^}]*\}\s*from\s*["']herdr["']/s.test(readFileSync(f, "utf8")));
+  assert.deepEqual(importers.map(rel), ["mods/cozy-office/main.js"]);
+});
+
 test("no item file calls writeTextFile", () => {
   assert.deepEqual(hits(/writeTextFile/), []);
 });

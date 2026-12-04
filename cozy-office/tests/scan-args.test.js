@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ownsQueue, parseScanLine, scanArgs } from "../mods/cozy-office/scan.js";
+import { ownsQueue, parseScanLine, scanArgs, foregroundOf } from "../mods/cozy-office/scan.js";
 
 test("only the copy whose scene is shown runs the queue", () => {
   assert.equal(ownsQueue({ role: "office", demo: false, sceneShown: true }), true);
@@ -48,4 +48,31 @@ test("a claude scan passes only kind and pid", () => {
 
 test("a codex scan passes its cwd", () => {
   assert.deepEqual(scanArgs({ kind: "codex", pid: 7, cwd: "/work/p" }), ["codex", "7", "/work/p"]);
+});
+
+test("foregroundOf reads the pid and cwd from hc get output", () => {
+  const out = JSON.stringify({ address: "t1", foreground: { argv: ["claude"], cwd: "/p", name: "claude", pid: 20737 } });
+  assert.deepEqual(foregroundOf(out), { pid: 20737, cwd: "/p" });
+});
+
+test("foregroundOf keeps a missing cwd as null", () => {
+  assert.deepEqual(foregroundOf(JSON.stringify({ foreground: { pid: 5 } })), { pid: 5, cwd: null });
+  assert.deepEqual(foregroundOf(JSON.stringify({ foreground: { pid: 5, cwd: 7 } })), { pid: 5, cwd: null });
+});
+
+test("foregroundOf is null without a foreground block", () => {
+  assert.equal(foregroundOf(JSON.stringify({ address: "t1" })), null);
+  assert.equal(foregroundOf(JSON.stringify({ foreground: null })), null);
+  assert.equal(foregroundOf("null"), null);
+});
+
+test("foregroundOf is null for a pid that is not an integer", () => {
+  for (const pid of ["12", 1.5, null, undefined, -3, 0]) {
+    assert.equal(foregroundOf(JSON.stringify({ foreground: { pid } })), null, String(pid));
+  }
+});
+
+test("foregroundOf is null for bad JSON", () => {
+  assert.equal(foregroundOf("not json"), null);
+  assert.equal(foregroundOf(""), null);
 });

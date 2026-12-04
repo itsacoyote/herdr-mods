@@ -20,3 +20,16 @@ export function parseScanLine(stdout) {
   if (!parsed || typeof parsed !== "object" || parsed.ok !== true) return null;
   return { waitingFor: stringOrNull(parsed.waitingFor, 100), lastSentence: stringOrNull(parsed.lastSentence, 400) };
 }
+
+// `hc get <address> --json` carries the foreground process; `hc ls --json` does not.
+export function foregroundOf(stdout) {
+  let parsed;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  const foreground = parsed?.foreground;
+  if (!Number.isInteger(foreground?.pid) || foreground.pid <= 0) return null;
+  return { pid: foreground.pid, cwd: typeof foreground.cwd === "string" ? foreground.cwd : null };
+}

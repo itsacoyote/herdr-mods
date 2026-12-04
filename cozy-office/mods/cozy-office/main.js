@@ -8,14 +8,14 @@ import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-vie
 import { demoModel, demoFocus } from "./demo.js";
 import { bubbleText, officeState, pruneMarks, scanPlan } from "./model.js";
 import { initialState, observe, takeRunnable, finish, resultFor, wakeDelay, SCAN_TIMEOUT_MS } from "./status.js";
-import { ownsQueue, parseScanLine, scanArgs } from "./scan.js";
+import { ownsQueue, parseScanLine, scanArgs, foregroundOf } from "./scan.js";
 import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
   showPlace, anchoredResize, halfOf,
   originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowTimes, PIP_ALIVE_MS, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, appHome, window as herdrWindow, checking } from "herdr";
+import { run, settings, panes, agents, terminals, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout, exec, hc, appHome, window as herdrWindow, checking } from "herdr";
 import { visibleEvery } from "./guard.js";
 import { shouldReopenPip } from "./pipgrace.js";
 
@@ -142,11 +142,23 @@ function agentName(a) {
 // Module-level: every view copy shares it; the PiP copy is replaced on move/resize.
 const store = { state: initialState(), rev: 0 };
 
+const ADDRESS_RE = /^[A-Za-z0-9:_-]{1,64}$/;
+
 async function scanOnce(plan) {
   try {
     const home = appHome();
     if (typeof home !== "string" || !home.startsWith("/")) return null;
-    const out = await exec("sh", [`${home}/mods/cozy-office/scan.sh`, ...scanArgs(plan)], { timeout: SCAN_TIMEOUT_MS });
+    let { pid, cwd } = plan;
+    if (pid === null) {
+      if (!ADDRESS_RE.test(plan.address)) return null;
+      const got = await hc(["get", plan.address, "--json"]);
+      const foreground = got.code === 0 ? foregroundOf(got.stdout) : null;
+      if (!foreground) return null;
+      pid = foreground.pid;
+      cwd = foreground.cwd ?? cwd;
+    }
+    if (plan.kind === "codex" && !cwd) return null;
+    const out = await exec("sh", [`${home}/mods/cozy-office/scan.sh`, ...scanArgs({ kind: plan.kind, pid, cwd })], { timeout: SCAN_TIMEOUT_MS });
     return out.code === 0 ? parseScanLine(out.stdout) : null;
   } catch {
     return null;

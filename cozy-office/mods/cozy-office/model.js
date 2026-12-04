@@ -11,11 +11,11 @@ export function scanPlan(agent, terminals) {
   const kind = kindOf(agent);
   if (!kind) return null;
   const terminal = terminals.find((candidate) => candidate.address === agent.address);
-  const pid = terminal?.foreground?.pid;
-  if (!Number.isInteger(pid)) return null;
-  const cwd = terminal.foreground.cwd ?? terminal.cwd;
-  if (kind === "codex" && !cwd) return null;
-  return { kind, pid, cwd };
+  const foreground = terminal?.foreground;
+  if (Number.isInteger(foreground?.pid)) {
+    return { kind, address: agent.address, pid: foreground.pid, cwd: foreground.cwd ?? terminal.cwd };
+  }
+  return { kind, address: agent.address, pid: null, cwd: terminal?.cwd };
 }
 
 export function officeState(agent, scan) {

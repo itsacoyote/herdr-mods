@@ -60,21 +60,21 @@ test("an idle agent is idle", () => {
 });
 
 test("a claude agent's scan plan carries its foreground pid and cwd", () => {
-  assert.deepEqual(scanPlan(agent(), [terminal()]), { kind: "claude", pid: 4242, cwd: "/home/me/project" });
+  assert.deepEqual(scanPlan(agent(), [terminal()]), { kind: "claude", address: "a1", pid: 4242, cwd: "/home/me/project" });
 });
 
 test("a remote agent has no scan plan", () => {
   assert.equal(scanPlan(agent({ address: "host/a1" }), [terminal({ address: "host/a1" })]), null);
 });
 
-test("an agent with no matching terminal has no scan plan", () => {
-  assert.equal(scanPlan(agent(), [terminal({ address: "other" })]), null);
+test("an agent with no matching terminal keeps its address and has no pid", () => {
+  assert.deepEqual(scanPlan(agent(), [terminal({ address: "other" })]), { kind: "claude", address: "a1", pid: null, cwd: undefined });
 });
 
-test("an agent whose terminal has no foreground pid has no scan plan", () => {
-  assert.equal(scanPlan(agent(), [terminal({ foreground: { cwd: "/x" } })]), null);
-  assert.equal(scanPlan(agent(), [terminal({ foreground: undefined })]), null);
-  assert.equal(scanPlan(agent(), [terminal({ foreground: { pid: "12" } })]), null);
+test("a plan without a foreground block keeps the address and has no pid", () => {
+  assert.deepEqual(scanPlan(agent(), [terminal({ foreground: undefined })]), { kind: "claude", address: "a1", pid: null, cwd: "/home/me/own" });
+  assert.equal(scanPlan(agent(), [terminal({ foreground: { cwd: "/x" } })]).pid, null);
+  assert.equal(scanPlan(agent(), [terminal({ foreground: { pid: "12" } })]).pid, null);
 });
 
 test("an agent that is neither claude nor codex has no scan plan", () => {
@@ -84,13 +84,13 @@ test("an agent that is neither claude nor codex has no scan plan", () => {
 
 test("a codex agent's scan plan carries its terminal cwd", () => {
   const codex = agent({ app: "codex", program: { key: "codex" } });
-  assert.deepEqual(scanPlan(codex, [terminal()]), { kind: "codex", pid: 4242, cwd: "/home/me/project" });
+  assert.deepEqual(scanPlan(codex, [terminal()]), { kind: "codex", address: "a1", pid: 4242, cwd: "/home/me/project" });
   assert.equal(scanPlan(codex, [terminal({ foreground: { pid: 1 } })]).cwd, "/home/me/own");
 });
 
-test("a codex agent without a cwd has no scan plan", () => {
+test("a codex agent without a cwd still has a plan with no cwd", () => {
   const codex = agent({ app: "codex", program: { key: "codex" } });
-  assert.equal(scanPlan(codex, [terminal({ cwd: undefined, foreground: { pid: 1 } })]), null);
+  assert.equal(scanPlan(codex, [terminal({ cwd: undefined, foreground: { pid: 1 } })]).cwd, undefined);
 });
 
 test("an app named constructor has no scan plan", () => {
