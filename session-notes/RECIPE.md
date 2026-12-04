@@ -42,7 +42,7 @@ Herdr's own `main` window with one extra column on the right: a Markdown note fo
 ## Watch out
 
 - **It must be a layout, not only a mod.** A new mod with `"place": "right"` is not docked into the shipped `main` layout, live or after a restart. Herdr's own layouts are replaced on every start. This clone does not get later changes to `main`.
-- **Herdr edits this layout file.** Once installed it is a personal layout, so a mod you add later with a `place` other than `"none"` is docked into it (Herdr writes a new block into `layouts/session-notes.json`). That is why `session-notes` itself uses `"place": "none"`.
+- **Herdr edits this layout file.** Once installed it is a personal layout, so Herdr docks any installed mod whose `place` is not `"none"` into it by writing a new block into `layouts/session-notes.json` (seen with a `place: "right"` mod installed before this layout). That is why `session-notes` itself uses `"place": "none"`.
 - **`corners` only work on rows, columns and stacks.** The notes area is a `column` around the `block` so the Pane gaps option can round it like the Files panel.
 - **Props choose the storage file.** With no props, notes live in `~/.config/herdr-app/data/session-notes/store.json`. Adding props to the block moves storage to `store-<hash>.json` and every existing note seems to disappear.
 - **Notes are plain text** in that file. Don't keep secrets in them.
