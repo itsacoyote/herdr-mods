@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Editor / IDE
+.idea/
+.vscode/
+*.swp
+
+# Node
+node_modules/
+
+# Herdr
+# Herdr writes jsconfig.json and .d.ts files into mod folders and rewrites them on start.
+**/mods/**/jsconfig.json
+**/mods/**/*.d.ts
+*.error
