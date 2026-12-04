@@ -1,15 +1,13 @@
-// The space rail as a directory tree: a repository heading, each space under it with its ticket
-// key and agent count, and one row per agent indented below the space with its face, status dot,
-// topic and elapsed time. Spaces cut from one git repository sit under the repository's heading;
-// a Slack-thread bot's space opens into one row per thread tab. A hollow ring by a space means a
-// shell there has sat at its prompt for 10 min. props().role "buttons" draws only the new-space
-// and settings buttons for the rail's bottom.
+// The space rail as a directory tree: each space in Herdr's order with its agent count, and one row
+// per agent indented below it with its face, status dot, topic and elapsed time. A hollow ring by a
+// space means a shell there has sat at its prompt for 10 min. Display only: it never reorders
+// spaces. props().role "buttons" draws only the new-space and settings buttons for the rail's bottom.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, terminals, panes, exec, run, openOverlay, props, shared, theme } from "herdr";
+import { spaces, agents, terminals, panes, run, openOverlay, props, theme, window, checking } from "herdr";
 import { demoRail } from "./demo.js";
-import { THREAD_LABEL, THREAD_SESSIONS, SPACE_KEY, REPO_PREFIX } from "./site.js";
+import { visibleEvery } from "./guard.js";
 
 const TOKENS = {
   light: { text: "#3B2E2A", muted: "#8A7868", line: "#E3D2B8", hover: "#F3ECE2", selected: "#F6EAD9", card: "#FFF6E6" },
@@ -17,7 +15,6 @@ const TOKENS = {
 };
 const STATE = { blocked: "#E0603F", needs: "#E0603F", approval: "#D9805F", approve: "#D9805F", working: "#E5B54F", done: "#79A877", idle: "#A39A90" };
 const ISLANDS = ["#D9805F", "#7E9FC2", "#9DB89A", "#E5B54F", "#8E6C8A", "#5E8C8A"];
-const FOLDER_ICON = "mods/workspace-chrome/folder.svg";
 
 // Each space's accent colour, by its order in the list: the rail's active bar takes it as a colour string.
 export function islandColors(list) {
@@ -31,14 +28,11 @@ export function appearance() {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45 ? "dark" : "light";
 }
 const IDLE_MS = 10 * 60 * 1000;
-const REPO_MS = 30 * 1000;
 const FOCUS_WATCH_MS = 100;
 const FACES = 24;
-// RAIL_MAX is the rail's "max" in layouts/cozy-office.json; change both together. From WIDE_W up
-// a heading spells the whole repository name; below it, only the name's first word.
+// RAIL_MAX is the rail's "max" in layouts/cozy-office.json; change both together.
 export const RAIL_MAX = 320;
 export const WIDE_W = 120;
-const KEY_DIGITS = /^[A-Z]+-(\d+)$/;
 
 // The same FNV-1a slot as the office's lookIndex (place.js), so a face keeps its person in both.
 export function faceIndex(key) {
@@ -101,22 +95,6 @@ function quiet(ms) {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
 }
 
-// A space the cards hold no session for (idle, or never scanned) is named from its own name.
-export function spaceName(name) {
-  const text = String(name ?? "");
-  const match = text.match(SPACE_KEY);
-  if (!match) return { key: null, rest: text };
-  const rest = text.replace(match[1], " ").replace(REPO_PREFIX, "")
-    .replace(/(^|-)rd-\d{8}-\d{6}(?=-|$)/, "$1").replace(/(^|-)(?=[0-9a-f]*[a-f])[0-9a-f]{6}(?=-|$)/, "$1")
-    .split(/[\s-]+/).filter(Boolean).join("-");
-  return { key: match[1].toUpperCase(), rest: rest || null };
-}
-
-// The narrow rail's heading: the name's first word, so `herdr-cozy-office` reads `herdr`, not a cut-off middle.
-export function narrowHead(head) {
-  return String(head ?? "").split(/[-_.\s]+/).find(Boolean) ?? "";
-}
-
 // The shown space's frame: the selected row's fill, with a bar in the space's island colour down
 // its left edge.
 export function shownFrame(_wide, tone = "light") {
@@ -124,52 +102,15 @@ export function shownFrame(_wide, tone = "light") {
   return { bg: t.selected, bar: 3, color: t.line };
 }
 
-// The rail's rows, grouped. `rows` are spaceRows() in Herdr's order, `list` is agents() and `places`
-// the cards' { [terminal address]: { key, rest, topic, slack } }. Every repository gets a heading, and a
-// space named like its repository shows its agent instead; a Slack-thread bot's space becomes one row per tab.
-export function railTree(rows, list, places = {}) {
-  const groups = [];
-  const byKey = new Map();
+// The rail's entries: one per space, in the order of `rows` (Herdr's spaces() order), each with the
+// agents in that space.
+export function railTree(rows, list) {
   const labels = tileLabels(rows.map((row) => row.space.name));
-  const nameOf = (agentsHere, fallback) => {
-    const place = agentsHere.map((a) => places[a.address]).find((p) => p?.key);
-    return place ? { key: place.key, rest: place.rest ?? null } : spaceName(fallback);
-  };
-  const shortOf = (name, fallback) => name.key?.match(KEY_DIGITS)?.[1] ?? fallback;
-  rows.forEach((row, index) => {
+  return rows.map((row, index) => {
     const s = row.space;
-    const here = list.filter((a) => a.space === s.id);
-    const thread = here.length > 0 && here.every((a) => places[a.address]?.slack
-      || (THREAD_SESSIONS && String(cwdOf(row.mine.find((t) => t.address === a.address)) ?? "").includes(THREAD_SESSIONS)));
-    if (thread) {
-      const tabs = s.tabs.map((tab) => ({ tab, crew: here.filter((a) => a.tab === tab.id) })).filter((t) => t.crew.length);
-      groups.push({ head: THREAD_LABEL, kind: "thread", rows: tabs.map(({ tab, crew }) => {
-        const topic = crew.map((a) => places[a.address]?.topic).find(Boolean);
-        return { id: tab.id, space: s, tab, crew, active: s.active && tab.active,
-          name: { key: null, rest: topic ?? tab.name }, short: [...String(topic ?? tab.name)].slice(0, 2).join("") };
-      }) });
-      return;
-    }
-    const key = row.repo?.common ?? `space:${s.id}`;
-    let group = byKey.get(key);
-    if (!group) {
-      group = { head: null, kind: "repo", common: row.repo?.common ?? null, rows: [], worktree: false };
-      byKey.set(key, group);
-      groups.push(group);
-    }
-    if (row.repo && !row.repo.base) group.worktree = true;
-    const name = nameOf(here, s.name);
-    group.rows.push({ id: s.id, space: s, tab: null, crew: here, active: s.active, name, short: shortOf(name, labels[index]), row });
+    return { id: s.id, space: s, tab: null, crew: list.filter((a) => a.space === s.id), active: s.active,
+      name: { key: null, rest: s.name }, short: labels[index], row };
   });
-  for (const group of groups) {
-    if (group.kind !== "repo" || !group.common) continue;
-    group.head = group.common.replace(/\/\.git\/?$/, "").split("/").pop() || null;
-    for (const entry of group.rows) {
-      if (entry.name.key || entry.name.rest !== group.head) continue;
-      entry.name = { key: null, rest: entry.crew.map(agentName).find(Boolean) ?? entry.name.rest };
-    }
-  }
-  return groups;
 }
 
 // A rail key: ↑↓ move to the neighbouring row and wrap; ↩ and Space pick the row shown.
@@ -181,6 +122,8 @@ export function railKey(key, at, count) {
   return null;
 }
 
+const shown = () => window()?.visible !== false;
+
 export default class CozyRail extends View {
   init(_props, cx) {
     this.role = props()?.role ?? "spaces";
@@ -188,7 +131,8 @@ export default class CozyRail extends View {
     this.keyboard = false;
     if (this.role === "buttons") {
       this.handles = [cx.focus_handle(), cx.focus_handle()];
-      cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
+      if (checking()) return;
+      visibleEvery(cx, FOCUS_WATCH_MS, (cx) => this.watchFocus(cx), shown);
       return;
     }
     this.handle = cx.focus_handle();
@@ -196,13 +140,9 @@ export default class CozyRail extends View {
     this.width = 0;
     this.turns = {};
     this.since = {};
-    this.repos = {};
-    this.reading = false;
-    cx.timer.every(30000, (cx) => cx.notify());
-    cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
-    if (this.demo) return;
-    cx.timer.every(REPO_MS, (cx) => this.readRepos(cx));
-    this.readRepos(cx);
+    if (checking()) return;
+    visibleEvery(cx, 30000, (cx) => cx.notify(), shown);
+    visibleEvery(cx, FOCUS_WATCH_MS, (cx) => this.watchFocus(cx), shown);
   }
 
   focusKey() {
@@ -218,66 +158,10 @@ export default class CozyRail extends View {
     cx.notify();
   }
 
-  // SpaceInfo.folder is where new terminals start, not where they are, so the repo comes from where a
-  // terminal's program runs now (cwdOf).
-  readRepos(cx) {
-    if (this.reading) return;
-    this.reading = true;
-    const folders = [...new Set(terminals().map(cwdOf).filter(Boolean))];
-    cx.spawn(async (later) => {
-      const next = {};
-      for (const cwd of folders) {
-        try {
-          const r = await exec("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"]);
-          const [common, top] = String(r.stdout ?? "").trim().split("\n");
-          next[cwd] = r.code === 0 && common ? { common, base: Boolean(top) && `${top}/.git` === common } : null;
-        } catch {
-          next[cwd] = null;
-        }
-      }
-      this.repos = next;
-      this.reading = false;
-      this.groupSpaces();
-      later.notify();
-    });
-  }
-
-  // Each space's first terminal cwd and the repository git found there; repo is undefined
-  // while git hasn't been asked about that cwd yet.
   spaceRows() {
     const byAddress = new Map(terminals().map((t) => [t.address, t]));
     const paneList = panes();
-    return spaces().map((s) => {
-      const mine = this.spaceTerminals(s, byAddress, paneList);
-      const cwd = mine.map(cwdOf).find(Boolean) ?? null;
-      return { space: s, mine, repo: cwd ? this.repos[cwd] : null };
-    });
-  }
-
-  // Keeps the spaces of one repository next to each other in Herdr's own order (base checkout
-  // first), so ⌃1–9 follow the rail. Each order is tried once.
-  groupSpaces() {
-    const rows = this.spaceRows();
-    if (rows.some((row) => row.repo === undefined)) return;
-    const groups = new Map();
-    for (const row of rows) {
-      const key = row.repo?.common ?? row.space.id;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(row);
-    }
-    const want = [...groups.values()].flatMap((members) =>
-      [...members.filter((r) => r.repo?.base), ...members.filter((r) => !r.repo?.base)]).map((r) => r.space.id);
-    const have = rows.map((r) => r.space.id);
-    const key = `${have.join(",")}>${want.join(",")}`;
-    if (want.join(",") === have.join(",") || this.lastMove === key) return;
-    this.lastMove = key;
-    const order = [...have];
-    want.forEach((id, index) => {
-      if (order[index] === id) return;
-      run("space.move", { id, index: index + 1 });
-      order.splice(order.indexOf(id), 1);
-      order.splice(index, 0, id);
-    });
+    return spaces().map((s) => ({ space: s, mine: this.spaceTerminals(s, byAddress, paneList) }));
   }
 
   spaceTerminals(s, byAddress, paneList) {
@@ -327,21 +211,15 @@ export default class CozyRail extends View {
     const demo = this.demo ? demoRail(now) : null;
     const list = demo ? demo.list : agents();
     const rows = demo ? demo.rows
-      : this.spaceRows().map((row) => ({ ...row, repo: row.repo ?? null, idle: this.idleShells(row.mine, now) }));
-    const places = demo ? demo.places : shared("cozy-office")?.places ?? {};
-    const groups = railTree(rows, list, places);
+      : this.spaceRows().map((row) => ({ ...row, idle: this.idleShells(row.mine, now) }));
+    const order = railTree(rows, list);
     const wide = this.width >= WIDE_W;
-    const order = groups.flatMap((group) => group.rows);
     const since = demo ? demo.since : this.sinceOf(list, now);
     const islandOf = islandColors(demo ? demo.rows.map((row) => row.space) : spaces());
     this.at = Math.min(Math.max(this.at ?? 0, 0), Math.max(0, order.length - 1));
     this.drawnFocus = this.focusKey();
     const focusedAt = (entry) => this.keyboard && Boolean(this.handle?.is_focused?.()) && order[this.at] === entry;
 
-    const heading = (group) => h_flex().h(24).flex_none().items_center().gap(6).when(wide, (el) => el.pl(12))
-      .text_color(t.muted).child(svg(FOLDER_ICON).size(12).flex_none().text_color(t.muted))
-      .child(div().min_w(0).truncate().text_size(11).font_family("Nunito").font_weight(800)
-        .child(wide ? group.head : narrowHead(group.head)));
     const tipOf = (entry) => {
       const idle = entry.row?.idle ?? [];
       const who = crewOf(entry.space.id, entry.row?.mine ?? [], entry.crew).tip;
@@ -377,7 +255,7 @@ export default class CozyRail extends View {
     const agentRow = (entry, a) => {
       const status = String(a.status ?? "idle");
       const needs = status === "blocked" || status === "needs" || status === "approval" || status === "approve";
-      const topic = places[a.address]?.topic ?? agentName(a);
+      const topic = agentName(a);
       const ago = quiet(now - (since[a.address] ?? now));
       return h_flex().id(`agent-${a.address}`).h(28).flex_none().ml(8).mr(6).pl(18).pr(8)
         .gap(8).items_center().rounded(8).cursor_pointer()
@@ -411,11 +289,7 @@ export default class CozyRail extends View {
         this.width = size.width;
         cx.notify();
       })
-      .children(groups.flatMap((group, index) => [
-        ...(index > 0 ? [div().h(1).flex_none().mx(12).my(6).bg(t.line)] : []),
-        ...(group.head ? [heading(group)] : []),
-        ...group.rows.flatMap((entry) => [spaceRow(entry), ...crewInOrder(entry.crew).map((a) => agentRow(entry, a))]),
-      ]));
+      .children(order.flatMap((entry) => [spaceRow(entry), ...crewInOrder(entry.crew).map((a) => agentRow(entry, a))]));
   }
 
   // props().role "buttons": the rail's bottom copy, below the Claude accounts block.
