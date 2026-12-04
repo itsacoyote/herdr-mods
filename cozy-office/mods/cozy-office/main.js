@@ -13,7 +13,7 @@ import {
   showPlace, anchoredResize, halfOf,
   originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowLive, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { run, settings, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout } from "herdr";
+import { run, settings, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, layout } from "herdr";
 
 const INK_TONES = {
   light: {
@@ -407,7 +407,7 @@ export default class CozyOffice extends View {
   }
 
   markSeen(item, cx) {
-    if (!item || item.group !== "done") return false;
+    if (!item?.ackKey || item.group !== "done") return false;
     if (this.seen.includes(item.ackKey)) return false;
     this.seen = [...this.seen, item.ackKey];
     this.saveSeen();
