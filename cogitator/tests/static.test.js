@@ -372,3 +372,20 @@ test("run is only called inside an on_click handler", () => {
   const problems = modFiles.filter((f) => f.endsWith(".js") && runCallsOutsideClick(readFileSync(f, "utf8")) > 0).map(rel);
   assert.deepEqual(problems, []);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Only the working blink moves; only the blocked status is amber.
+
+const outsideStatus = modFiles.filter((f) => f.endsWith(".js") && !f.endsWith("status.js"));
+
+test("loop, frames, spin and transition appear only in status.js", () => {
+  const pattern = /\b(loop|frames|spin|transition)\b/;
+  assert.ok(hits(pattern, modFiles.filter((f) => f.endsWith("status.js"))).length > 0, "status.js lost its blink");
+  assert.deepEqual(hits(pattern, outsideStatus), []);
+});
+
+test("only status.js reads the blocked theme color", () => {
+  const pattern = /\.blocked\b|\[["']blocked["']\]/;
+  assert.ok(hits(pattern, modFiles.filter((f) => f.endsWith("status.js"))).length > 0, "amber() moved out of status.js");
+  assert.deepEqual(hits(pattern, outsideStatus), []);
+});

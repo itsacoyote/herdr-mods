@@ -160,3 +160,30 @@ test("closing one space keeps the other rows' world and unit icons", async () =>
   render();
   assert.deepEqual(glyphs(), [worldB, unitB1, unitB2]);
 });
+
+test("the header + button runs space.new", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click } = await mount(SIDE);
+  render();
+  assert.ok(mock.labels["header:new-space"]);
+  assert.deepEqual(mock.runCalls, []);
+  click("header:new-space");
+  assert.deepEqual(mock.runCalls, [["space.new", {}]]);
+});
+
+test("a remote space row shows its machine name", async () => {
+  load({ spaces: [space("s1", "alpha", { machine: "forge-box" }), space("s2", "beta")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("forge-box"), "no machine name");
+  assert.ok(mock.texts.includes("ALPHA"), "machine name is joined to the space name");
+  assert.equal(mock.texts.filter((x) => x === "forge-box").length, 1);
+});
+
+test("the section row shows the space count as two digits", async () => {
+  load({ spaces: [space("s1", "a"), space("s2", "b"), space("s3", "c")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("SPACES"));
+  assert.ok(mock.texts.includes("03"));
+});

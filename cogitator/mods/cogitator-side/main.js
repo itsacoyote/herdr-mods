@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder } from "herdr";
 import { sidebarTree, agentOrder, pad2 } from "./model.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
-import { STATUS, tone, blink } from "./status.js";
+import { STATUS, TONES, tone, blink } from "./status.js";
 
 const GLYPH = "mods/cogitator-side/icons/glyph/";
 const UI = "mods/cogitator-side/icons/ui/";
@@ -45,6 +45,33 @@ export default class CogitatorSide extends View {
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
+    const small = (el, color) => el.flex_none().text_size(10).text_color(color);
+
+    const header = () =>
+      h_flex().h(52).px(14).gap(10).items_center().flex_none()
+        .child(svg(`${UI}cog-mark.svg`).size(22).flex_none().text_color(t.muted))
+        .child(
+          v_flex().flex_1().min_w(0)
+            .child(div().font_family("Cinzel").font_weight(700).text_size(19).text_color(TONES.bright).child("HERDR"))
+            .child(small(div(), t.muted).child("COGITATOR · M.42")),
+        )
+        .child(
+          h_flex().id("header:new-space").size(28).flex_none().items_center().justify_center()
+            .border_1().border_color(t.border).cursor_pointer()
+            .accessibility_label("New space")
+            .on_click(() => run("space.new", {}))
+            .child(svg(`${UI}plus.svg`).size(12).text_color(t.muted)),
+        );
+
+    const line = () => div().h(1).bg(t.border);
+    const doubleRule = () => v_flex().mx(10).flex_none().child(line()).child(div().h(2)).child(line());
+
+    const sectionRow = () =>
+      h_flex().h(40).px(10).gap(10).items_center().flex_none()
+        .child(small(div(), t.muted).px(8).py(3).border_1().border_color(t.border).child("SPACES"))
+        .child(line().flex_1())
+        .child(small(div(), t.muted).child(pad2(spaceList.length)));
+
     const spaceRow = ({ space, agents: members }) =>
       h_flex().id(`space:${space.id}`).h(32).px(8).gap(8).items_center().flex_none()
         .when(space.active, (el) => el.bg(t.raised))
@@ -52,29 +79,51 @@ export default class CogitatorSide extends View {
         .accessibility_label(`${space.name}, ${agentCount(members.length)}`)
         .on_click(() => run("space.select", { id: space.id }))
         .child(world(space.id).size(22).flex_none().text_color(t.foreground))
-        .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(space.name.toUpperCase()))
+        .child(
+          // Name and machine stay separate children: titles are untrusted text and must not bleed into each other's direction.
+          h_flex().flex_1().min_w(0).gap(6).items_center()
+            .child(div().min_w(0).truncate().text_size(14).text_color(t.foreground).child(space.name.toUpperCase()))
+            .when(space.machine, (el) => el.child(small(div(), t.muted).child(space.machine))),
+        )
         .child(div().flex_none().text_color(t.muted).child(members.length ? pad2(members.length) : "—"));
 
-    const agentRow = (a) => {
+    const TREE_X = 21;
+    const MID = 15;
+    const bracket = (vertical, horizontal) => {
+      const el = div().absolute().w(5).h(5).border_color(t.accent);
+      return (vertical === "top" ? el.top(0).border_t_1() : el.bottom(0).border_b_1())
+        [horizontal === "left" ? "left" : "right"](0)[horizontal === "left" ? "border_l_1" : "border_r_1"]();
+    };
+
+    const agentRow = (a, last) => {
       const status = STATUS[a.status];
       const iconColor = tone(status.iconTone, t);
       const mark = a.status === "working"
         ? blink(div(), div()).text_color(iconColor)
         : svg(`${UI}${status.icon}`).size(12).flex_none().text_color(iconColor);
-      return h_flex().id(`agent:${a.address}`).h(30).pl(34).pr(8).gap(8).items_center().flex_none()
+      return h_flex().id(`agent:${a.address}`).relative().h(30).pl(34).pr(8).gap(8).items_center().flex_none()
         .when(a.focused, (el) => el.bg(t.selected))
         .cursor_pointer()
         .accessibility_label(`${a.name}, ${status.word.toLowerCase()}`)
         .on_click(() => run("agent.focus", { terminal: a.address }))
+        .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? MID : 30).bg(t.border))
+        .child(div().absolute().left(TREE_X).top(MID).w(10).h(1).bg(t.border))
+        .when(a.focused, (el) =>
+          el.child(bracket("top", "left")).child(bracket("top", "right")).child(bracket("bottom", "left")).child(bracket("bottom", "right")),
+        )
         .child(unit(a.address).size(22).flex_none().text_color(iconColor))
-        .child(div().flex_1().min_w(0).truncate().text_color(tone(status.nameTone, t)).child(a.name))
+        .child(div().min_w(0).truncate().text_color(tone(status.nameTone, t)).child(a.name.toUpperCase()))
+        .child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader))
         .child(mark)
-        .child(div().flex_none().text_color(tone(status.wordTone, t)).child(status.word));
+        .child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word));
     };
 
-    const root = v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13);
+    const root = v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13)
+      .child(header()).child(doubleRule()).child(sectionRow());
     if (!tree.length) return root.child(div().p(8).text_color(t.dim).child("NO SIGNAL"));
-    return root.children(tree.flatMap((node) => [spaceRow(node), ...node.agents.map(agentRow)]));
+    return root.children(
+      tree.flatMap((node) => [spaceRow(node), ...node.agents.map((a, i) => agentRow(a, i === node.agents.length - 1))]),
+    );
   }
 
   async close() {
