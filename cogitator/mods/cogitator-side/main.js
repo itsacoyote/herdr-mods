@@ -257,7 +257,7 @@ export default class CogitatorSide extends View {
             .child(svg(`${UI}cog-mark.svg`).size(RAIL_GLYPH).flex_none().text_color(t.muted)),
         )
         .child(
-          v_flex().flex_1().min_h(0).overflow_hidden().children(
+          v_flex().id("rail-rows").flex_1().min_h(0).overflow_y_scroll().children(
             tree.flatMap((node, i) => [
               ...(i > 0 ? [ornament()] : []),
               railWorld(node),
@@ -273,7 +273,7 @@ export default class CogitatorSide extends View {
       const blockedList = alerts(tree);
       return v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13)
         .child(header()).child(doubleRule()).child(sectionRow())
-        .child(v_flex().flex_1().min_h(0).overflow_hidden().children(rows))
+        .child(v_flex().id("rows").flex_1().min_h(0).overflow_y_scroll().children(rows))
         .when(blockedList.length > 0, (el) => el.child(alertBox(blockedList)))
         .child(footer(counts(tree)));
     };

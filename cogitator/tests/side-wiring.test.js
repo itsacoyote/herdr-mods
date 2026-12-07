@@ -410,3 +410,14 @@ test("a space name and a named tab keep their leading brackets", async () => {
   assert.ok(mock.texts.includes("[WIP] API"), "space name");
   assert.ok(mock.texts.includes("[WIP] TAB"), "named tab as agent name");
 });
+
+test("the wide row list and the rail list scroll", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(mock.scrolls, ["rows"]);
+
+  narrow();
+  render();
+  assert.deepEqual(mock.scrolls, ["rail-rows"]);
+});

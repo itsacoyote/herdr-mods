@@ -14,6 +14,7 @@ const element = () => {
     on_click(fn) { state.click = fn; attach(); },
     tooltip(t) { if (state.id != null) mock.tooltips[state.id] = t; },
     accessibility_label(t) { if (state.id != null) mock.labels[state.id] = t; },
+    overflow_y_scroll() { if (state.id != null) mock.scrolls.push(state.id); },
     child: collectText,
     children: collectText,
     frames(list) { collectText(list); },
