@@ -6,7 +6,15 @@ const collectText = (x) => {
   else if (Array.isArray(x)) x.forEach(collectText);
 };
 
-const element = (box = null) => {
+// Every element also logs its last call per method (calls) and the elements added as children
+// (kids), so a test can find an element by what it was given and read back its sizes.
+export const META = Symbol("meta");
+const kidsOf = (x) => (Array.isArray(x) ? x.flatMap(kidsOf) : x?.[META] ? [x[META]] : []);
+
+const element = (box = {}) => {
+  box.calls = {};
+  box.kids = [];
+  mock.els.push(box);
   const state = { id: null, click: null };
   const attach = () => { if (state.id != null && state.click) mock.clicks[state.id] = state.click; };
   const record = {
@@ -28,11 +36,11 @@ const element = (box = null) => {
       fn(recorder);
       mock.hovers[state.id] = calls;
     },
-    w(v) { if (box) box.w = v; },
-    h(v) { if (box) box.h = v; },
-    size(v) { if (box) box.w = box.h = v; },
-    child: collectText,
-    children: collectText,
+    w(v) { box.w = v; },
+    h(v) { box.h = v; },
+    size(v) { box.w = box.h = v; },
+    child(x) { box.kids.push(...kidsOf(x)); collectText(x); },
+    children(x) { box.kids.push(...kidsOf(x)); collectText(x); },
     frames(list) { collectText(list); },
     bg(color) { mock.fills.push(color); },
     text_color(color) { mock.textColors.push(color); },
@@ -41,10 +49,11 @@ const element = (box = null) => {
   };
   const proxy = new Proxy(function () {}, {
     get: (_target, key) => {
+      if (key === META) return box;
       if (key === Symbol.toPrimitive) return () => "";
       // A thenable proxy would hang `await`.
       if (key === "then" || typeof key === "symbol") return undefined;
-      return (...args) => { record[key]?.(...args); return proxy; };
+      return (...args) => { box.calls[key] = args; record[key]?.(...args); return proxy; };
     },
   });
   return proxy;

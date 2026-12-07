@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mount, mock } from "./load.js";
+import { mount, mock, byId } from "./load.js";
 import { tabView } from "../mods/cogitator-tabs/tabs.js";
 
 const TABS = "mods/cogitator-tabs/main.js";
@@ -175,4 +175,15 @@ test("an active blocked tab keeps amber text and an amber top line", () => {
   assert.equal(view.textTone, "amber");
   assert.equal(view.lineTone, "amber");
   assert.equal(tabView(tab("t2", 2, { active: true })).textTone, "bright");
+});
+
+test("a tab puts 9 px between its name and glyph; the bar has a 1 px bottom border and 8 px left padding", async () => {
+  mock.spaces = [space([tab("t1", 1, { status: "done" })])];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(byId("tab:t1").calls.gap[0], 9);
+  const bar = mock.els.find((e) => e.calls.border_b_1);
+  assert.ok(bar, "no bottom border");
+  assert.equal(bar.calls.border_color[0], THEME.border);
+  assert.equal(bar.calls.pl[0], 8);
 });

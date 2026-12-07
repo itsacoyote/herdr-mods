@@ -40,6 +40,7 @@ export const mount = async (modPath, props = {}) => {
     mock.texts = [];
     mock.svgs = [];
     mock.svgBoxes = [];
+    mock.els = [];
     mock.scrollX = [];
     mock.tracked = {};
     mock.maxWidths = [];
@@ -57,3 +58,8 @@ export const mount = async (modPath, props = {}) => {
   const text = () => mock.texts.join("\n");
   return { view, cx, render, click, text };
 };
+
+// Queries over the elements the stub recorded during the last render.
+export const byId = (id) => mock.els.find((e) => e.calls.id?.[0] === id);
+export const byText = (text) => mock.els.find((e) => e.calls.child?.[0] === text);
+export const parentOf = (el) => mock.els.find((e) => e.kids.includes(el));

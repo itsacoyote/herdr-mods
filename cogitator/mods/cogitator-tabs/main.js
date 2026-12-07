@@ -8,6 +8,9 @@ const UI = "mods/cogitator-tabs/icons/ui/";
 const CHAMFER_SVG = "mods/cogitator-tabs/chamfer.svg";
 
 const BAR_H = 30;
+// The bar's 1 px bottom border takes one of its 30 px.
+const CONTENT_H = BAR_H - 1;
+const BAR_PAD_L = 8;
 const TAB_GAP = 2;
 const TAB_PAD_L = 14;
 const TAB_PAD_R = 20;
@@ -15,7 +18,7 @@ const TAB_TEXT = 13;
 const TAB_LABEL_MAX_W = 170;
 const GLYPH_CELL_W = 10;
 const GLYPH_CELL_H = 14;
-const GLYPH_GAP = 8;
+const GLYPH_GAP = 9;
 const SPACE_GAP = 8;
 const TOP_LINE_H = 2;
 const CHAMFER_PX = 9;
@@ -56,7 +59,7 @@ export default class CogitatorTabs extends View {
       return h_flex()
         .id(`tab:${tab.id}`)
         .role("tab").aria_selected(tab.active).set_position(i + 1, tabs.length)
-        .relative().h(BAR_H).flex_none().items_center().gap(GLYPH_GAP).pl(TAB_PAD_L).pr(TAB_PAD_R).cursor_pointer()
+        .relative().h(CONTENT_H).flex_none().items_center().gap(GLYPH_GAP).pl(TAB_PAD_L).pr(TAB_PAD_R).cursor_pointer()
         .text_color(color(view.textTone))
         .accessibility_label(view.ariaLabel)
         .on_click(() => run("tab.select", { id: tab.id }))
@@ -70,7 +73,7 @@ export default class CogitatorTabs extends View {
     };
 
     const newButton = () =>
-      h_flex().id("tabs:new").role("button").size(NEW_BTN).flex_none().items_center().justify_center().cursor_pointer()
+      h_flex().id("tabs:new").role("button").w(NEW_BTN).h(CONTENT_H).flex_none().items_center().justify_center().cursor_pointer()
         .accessibility_label("New tab")
         .on_click(() => run("tab.new", {}))
         .child(svg(`${UI}plus.svg`).size(NEW_ICON).text_color(t.muted));
@@ -80,9 +83,9 @@ export default class CogitatorTabs extends View {
         .child(svg(`${UI}ornament-rule.svg`).w(ORNAMENT_W).h(ORNAMENT_H).flex_none().text_color(t.border))
         .child(div().text_size(SPACE_TEXT).text_color(t.muted).whitespace_nowrap().child(labelOf(space.name)));
 
-    return h_flex().size_full().items_center().bg(t.chrome).text_color(t.foreground)
+    return h_flex().size_full().pl(BAR_PAD_L).items_center().bg(t.chrome).text_color(t.foreground).border_b_1().border_color(t.border)
       .child(
-        h_flex().id("tab-scroll").role("tab_list").accessibility_label("Tabs").min_w(0).h(BAR_H).items_center().gap(TAB_GAP)
+        h_flex().id("tab-scroll").role("tab_list").accessibility_label("Tabs").min_w(0).h(CONTENT_H).items_center().gap(TAB_GAP)
           .overflow_x_scroll().track_scroll(this.scroll)
           .on_size_change((_size, cx) => {
             if (activeIndex < 0) return;

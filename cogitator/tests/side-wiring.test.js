@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mount, mock, storage } from "./load.js";
+import { mount, mock, storage, byId, byText, parentOf } from "./load.js";
 
 const SIDE = "mods/cogitator-side/main.js";
 // theme() is flat at runtime (herdr.d.ts); only themes/*.json nests colors.
@@ -553,4 +553,64 @@ test("rail world cells carry no corner mark, whatever the space status", async (
   assert.ok(!mock.svgs.some((p) => p.includes("rail-mark")), "a world has a mark");
   assert.ok(!mock.texts.includes("▌"), "a world blinks");
   assert.ok(!mock.textColors.includes(THEME.blocked));
+});
+
+const callOf = (el, name) => el?.calls[name]?.[0];
+const doubleRules = () => mock.els.filter((e) => e.kids.length === 3 && callOf(e, "mx") === 10);
+
+test("wide sizes follow the handoff: names 14, SPACES 11 in foreground, counts 12, rows padded 12", async () => {
+  load({
+    spaces: [space("s1", "alpha"), space("s2", "beta")],
+    agents: [agent("t1", "s1", { title: "scout" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(callOf(byText("SCOUT"), "text_size"), 14);
+  assert.equal(callOf(byText("SPACES"), "text_size"), 11);
+  assert.equal(callOf(byText("SPACES"), "text_color"), THEME.foreground);
+  assert.equal(callOf(byText("—"), "text_size"), 12);
+  assert.equal(callOf(byId("space:s1"), "px"), 12);
+  assert.equal(callOf(byId("space:s1"), "gap"), 10);
+  assert.equal(callOf(byId("agent:t1"), "pr"), 12);
+});
+
+test("the alert box has a 12 px bottom margin, a 12 px title with an 8 px gap and an 11 px body", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(callOf(byId("alert"), "mb"), 12);
+  const title = byText("AWAITING ORDERS");
+  assert.equal(callOf(title, "text_size"), 12);
+  assert.equal(callOf(parentOf(title), "gap"), 8);
+  assert.equal(callOf(byText("·"), "text_size"), 11);
+});
+
+test("focus brackets sit 2 px inside the row and the tree elbow is 8 px wide", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1", { focused: true })] });
+  const { render } = await mount(SIDE);
+  render();
+  const brackets = mock.els.filter((e) => e.calls.absolute && callOf(e, "border_color") === THEME.accent);
+  assert.equal(brackets.length, 4);
+  for (const b of brackets) {
+    assert.equal(callOf(b, "top") ?? callOf(b, "bottom"), 2);
+    assert.equal(callOf(b, "left") ?? callOf(b, "right"), 2);
+  }
+  assert.ok(mock.els.some((e) => e.calls.absolute && e.w === 8 && e.h === 1), "no 8 px elbow");
+});
+
+test("the wide sidebar has a double rule under the header and above the footer", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(doubleRules().length, 2);
+});
+
+test("the rail has a double rule under its header and ornament rules between spaces", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(doubleRules().length, 1);
+  const ornaments = mock.svgBoxes.filter((b) => b.path.endsWith("ornament-rule.svg"));
+  assert.equal(ornaments.length, 1);
+  assert.deepEqual([ornaments[0].w, ornaments[0].h], [40, 7]);
 });

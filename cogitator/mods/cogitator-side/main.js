@@ -16,8 +16,9 @@ const AGENT_ROW_H = 30;
 const AGENT_INDENT = 34;
 const TREE_X = 21;
 const TREE_MID = AGENT_ROW_H / 2;
-const ELBOW_W = 10;
+const ELBOW_W = 8;
 const BRACKET = 5;
+const BRACKET_INSET = 2;
 const COLLAPSED_PX = 44;
 const ALERT_LIST_MAX = 3;
 const ALERT_BODY = 11;
@@ -26,6 +27,10 @@ const ICON_BTN = 28;
 const ICON_BTN_ICON = 12;
 const RAIL_COG = 14;
 const HEADER_H = 52;
+const SECTION_TEXT = 11;
+const NAME_TEXT = 14;
+const COUNT_TEXT = 12;
+const ALERT_TITLE = 12;
 const RAIL_W = COLLAPSED_PX;
 const RAIL_GAP_H = 8;
 const RAIL_WORLD_H = 32;
@@ -35,7 +40,8 @@ const GLYPH_CELL_W = 10;
 const GLYPH_CELL_H = 14;
 const RAIL_HALO = 12;
 const RAIL_HALO_INSET = 3;
-const RAIL_RULE_W = 28;
+const ORNAMENT_W = 40;
+const ORNAMENT_H = 7;
 const WIDE_DEFAULT_PX = 240;
 const WIDE_MAX_PX = 1200;
 
@@ -134,27 +140,27 @@ export default class CogitatorSide extends View {
 
     const sectionRow = () =>
       h_flex().h(40).px(10).gap(10).items_center().flex_none()
-        .child(small(div(), t.muted).px(8).py(3).border_1().border_color(t.border).child("SPACES"))
+        .child(div().flex_none().text_size(SECTION_TEXT).text_color(t.foreground).px(8).py(3).border_1().border_color(t.border).child("SPACES"))
         .child(line().flex_1())
-        .child(small(div(), t.muted).child(pad2(spaceList.length)));
+        .child(div().flex_none().text_size(SECTION_TEXT).text_color(t.muted).child(pad2(spaceList.length)));
 
     const spaceRow = ({ space, agents: members }) =>
-      pressable(h_flex().h(32).px(8).gap(8).items_center().flex_none(), `space:${space.id}`, spaceLabel(space, members), () => run("space.select", { id: space.id }))
+      pressable(h_flex().h(32).px(12).gap(10).items_center().flex_none(), `space:${space.id}`, spaceLabel(space, members), () => run("space.select", { id: space.id }))
         .aria_selected(space.active)
         .when(space.active, (el) => el.bg(t.raised))
         .child(world(space.id).size(22).flex_none().text_color(t.foreground))
         .child(
           // Separate children: untrusted titles must not affect each other's text direction.
           h_flex().flex_1().min_w(0).gap(6).items_center()
-            .child(div().min_w(0).truncate().text_size(14).text_color(t.foreground).child(caps(space.name)))
+            .child(div().min_w(0).truncate().text_size(NAME_TEXT).text_color(t.foreground).child(caps(space.name)))
             .when(space.machine, (el) => el.child(small(div(), t.muted).min_w(0).truncate().child(space.machine))),
         )
-        .child(div().flex_none().text_color(t.muted).child(members.length ? pad2(members.length) : "—"));
+        .child(div().flex_none().text_size(COUNT_TEXT).text_color(t.muted).child(members.length ? pad2(members.length) : "—"));
 
     const bracket = (top, left) => {
       const el = div().absolute().w(BRACKET).h(BRACKET).border_color(t.accent);
-      const vertical = top ? el.top(0).border_t_1() : el.bottom(0).border_b_1();
-      return left ? vertical.left(0).border_l_1() : vertical.right(0).border_r_1();
+      const vertical = top ? el.top(BRACKET_INSET).border_t_1() : el.bottom(BRACKET_INSET).border_b_1();
+      return left ? vertical.left(BRACKET_INSET).border_l_1() : vertical.right(BRACKET_INSET).border_r_1();
     };
     const brackets = () => [true, false].flatMap((top) => [true, false].map((left) => bracket(top, left)));
 
@@ -169,14 +175,14 @@ export default class CogitatorSide extends View {
           ? blink(div(), div()).text_color(t.accent)
           : svg(`${UI}${status.icon}`).w(status.size[0]).h(status.size[1]).flex_none().text_color(iconColor),
       );
-      return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(8).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+      return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(12).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected))
         .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
         .child(unit(a.address).size(22).flex_none().text_color(iconColor))
-        .child(div().min_w(0).truncate().text_color(tone(status.nameTone, t)).child(caps(a.name)))
+        .child(div().min_w(0).truncate().text_size(NAME_TEXT).text_color(tone(status.nameTone, t)).child(caps(a.name)))
         .child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader))
         .child(mark)
         .child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word));
@@ -199,20 +205,20 @@ export default class CogitatorSide extends View {
     const alertText = (list) => ["AWAITING ORDERS", ...alertSummary(list)].join(". ");
 
     const alertBox = (list) =>
-      v_flex().id("alert").role("status").accessibility_label(alertText(list)).mx(10).mb(8).p(8).gap(4).flex_none().border_1().border_color(warn)
+      v_flex().id("alert").role("status").accessibility_label(alertText(list)).mx(10).mb(12).px(11).pt(9).pb(10).gap(6).flex_none().border_1().border_color(warn)
         .child(
-          h_flex().gap(6).items_center()
+          h_flex().gap(8).items_center()
             .child(svg(`${UI}alert-triangle.svg`).size(12).flex_none().text_color(warn))
-            .child(small(div(), warn).child("AWAITING ORDERS")),
+            .child(div().flex_none().text_size(ALERT_TITLE).text_color(warn).child("AWAITING ORDERS")),
         )
         .children(
           list.length > ALERT_LIST_MAX
-            ? [small(div(), warn).child(`${list.length} AGENTS AWAITING ORDERS`)]
+            ? [alertField(`${list.length} AGENTS AWAITING ORDERS`, warn)]
             : list.map(alertLine),
         );
 
     const footer = ({ working, orders }) =>
-      h_flex().h(FOOTER_H).px(14).gap(6).items_center().flex_none().border_t_1().border_color(t.border)
+      h_flex().h(FOOTER_H).px(14).gap(6).items_center().flex_none()
         .child(small(div(), t.muted).child(`${working} WORKING`))
         .child(small(div(), t.muted).child("·"))
         .child(small(div(), orders ? warn : t.muted).child(`${orders} ORDERS`))
@@ -253,7 +259,8 @@ export default class CogitatorSide extends View {
     };
 
     const ornament = () =>
-      v_flex().w(RAIL_W).h(RAIL_GAP_H).flex_none().items_center().justify_center().child(div().w(RAIL_RULE_W).h(1).bg(t.border));
+      v_flex().w(RAIL_W).h(RAIL_GAP_H).flex_none().items_center().justify_center()
+        .child(svg(`${UI}ornament-rule.svg`).w(ORNAMENT_W).h(ORNAMENT_H).flex_none().text_color(t.border));
 
     const rail = () =>
       v_flex().w(RAIL_W).size_full().overflow_hidden().text_color(t.foreground)
@@ -261,6 +268,7 @@ export default class CogitatorSide extends View {
           h_flex().w(RAIL_W).h(HEADER_H).flex_none().items_center().justify_center()
             .child(iconButton("rail:expand", "Expand sidebar", "cog-mark.svg", RAIL_COG, () => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))),
         )
+        .child(doubleRule())
         .child(
           v_flex().id("rail-rows").flex_1().min_h(0).overflow_y_scroll().children(
             tree.flatMap((node, i) => [
@@ -280,6 +288,7 @@ export default class CogitatorSide extends View {
         .child(header()).child(doubleRule()).child(sectionRow())
         .child(v_flex().id("rows").flex_1().min_h(0).overflow_y_scroll().children(rows))
         .when(blockedList.length > 0, (el) => el.child(alertBox(blockedList)))
+        .child(doubleRule())
         .child(footer(counts(tree)));
     };
 
