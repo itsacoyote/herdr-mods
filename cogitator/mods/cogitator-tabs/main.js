@@ -63,10 +63,11 @@ export default class CogitatorTabs extends View {
 
     return h_flex().size_full().items_center().bg(t.chrome).text_color(t.foreground)
       .child(
-        h_flex().flex_1().min_w(0).h(BAR_H).items_center().gap(TAB_GAP).overflow_hidden()
+        h_flex().min_w(0).h(BAR_H).items_center().gap(TAB_GAP).overflow_hidden()
           .children((space?.tabs ?? []).map(tabEl)),
       )
       .child(newButton())
+      .child(div().flex_1())
       .children(space ? [spaceName()] : []);
   }
 }
