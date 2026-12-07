@@ -172,3 +172,13 @@ test("user-chosen names keep their leading brackets and symbols", () => {
 test("STATUS entries carry no railText; the rail blinks for the working status itself", () => {
   for (const entry of Object.values(STATUS)) assert.equal("railText" in entry, false);
 });
+
+test("names that draw nothing are treated as no name", () => {
+  for (const blank of ["͏", "́", "⠀", "\u{E0100}", "᠋", "឴", " ͏ ́ "]) {
+    assert.equal(cleanName(blank, 40), null, JSON.stringify(blank));
+  }
+  assert.equal(cleanName("⠀a", 40), "a");
+  const tree = sidebarTree([space({ name: "͏", tabs: [tab({ name: "⠀", named: true })] })], [agent({ title: "something" })]);
+  assert.equal(tree[0].space.name, "");
+  assert.equal(tree[0].agents[0].tabName, "");
+});

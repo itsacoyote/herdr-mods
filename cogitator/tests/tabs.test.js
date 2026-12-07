@@ -26,6 +26,10 @@ test("tabView caps the label and shows no glyph for a tab without an agent", () 
   assert.equal(tabView(tab("t2", 3, { name: " ​ " })).label, "3");
 });
 
+test("a tab named with only invisible marks shows its number", () => {
+  for (const blank of ["\u034F", "\u2800", "\u{E0100}"]) assert.equal(tabView(tab("t2", 4, { name: blank })).label, "4");
+});
+
 test("a blocked tab is amber and its top line is amber when active", () => {
   const inactive = tabView(tab("t1", 1, { status: "blocked" }));
   assert.equal(inactive.textTone, "amber");

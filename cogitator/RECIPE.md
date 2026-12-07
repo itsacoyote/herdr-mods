@@ -28,7 +28,7 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
 - Each space gets a planet and each agent a unit from a set of 8 each. A new item takes the picture that fewer items use, the lowest number first. After 8, pictures repeat. Agents that are live in the same space get different units while one is free. The choice is stored and kept after a restart. Closing a space or agent removes its entry, after two agreeing checks and only for a machine that is ready.
 - The agent order in the sidebar is passed to Herdr with `setAgentOrder`.
 - The only motion is the blinking cursor of a working agent.
-- Names are cleaned before they are shown: control and invisible characters are removed and long names are cut. Terminal titles also drop leading spinner or status marks; space and tab names keep what you typed.
+- Names are cleaned before they are shown: control and invisible characters are removed and long names are cut. Terminal titles also drop leading spinner or status marks; tab names keep what you typed. A name that draws nothing counts as no name. A space with no name of its own is named after its first terminal's repo or folder.
 - The sidebar and tab bar only read and select. Nothing here renames a tab, moves a space or changes keys. No `keys.json` ships.
 
 ## Built from
