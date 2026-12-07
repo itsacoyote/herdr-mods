@@ -9,6 +9,13 @@ const GLYPH = "mods/cogitator-side/icons/glyph/";
 const UI = "mods/cogitator-side/icons/ui/";
 const ICONS_KEY = "icons";
 
+const AGENT_ROW_H = 30;
+const AGENT_INDENT = 34;
+const TREE_X = 21;
+const TREE_MID = AGENT_ROW_H / 2;
+const ELBOW_W = 10;
+const BRACKET = 5;
+
 export default class CogitatorSide extends View {
   init() {
     this.previous = undefined;
@@ -80,20 +87,19 @@ export default class CogitatorSide extends View {
         .on_click(() => run("space.select", { id: space.id }))
         .child(world(space.id).size(22).flex_none().text_color(t.foreground))
         .child(
-          // Name and machine stay separate children: titles are untrusted text and must not bleed into each other's direction.
+          // Separate children: untrusted titles must not affect each other's text direction.
           h_flex().flex_1().min_w(0).gap(6).items_center()
             .child(div().min_w(0).truncate().text_size(14).text_color(t.foreground).child(space.name.toUpperCase()))
             .when(space.machine, (el) => el.child(small(div(), t.muted).child(space.machine))),
         )
         .child(div().flex_none().text_color(t.muted).child(members.length ? pad2(members.length) : "—"));
 
-    const TREE_X = 21;
-    const MID = 15;
-    const bracket = (vertical, horizontal) => {
-      const el = div().absolute().w(5).h(5).border_color(t.accent);
-      return (vertical === "top" ? el.top(0).border_t_1() : el.bottom(0).border_b_1())
-        [horizontal === "left" ? "left" : "right"](0)[horizontal === "left" ? "border_l_1" : "border_r_1"]();
+    const bracket = (top, left) => {
+      const el = div().absolute().w(BRACKET).h(BRACKET).border_color(t.accent);
+      const vertical = top ? el.top(0).border_t_1() : el.bottom(0).border_b_1();
+      return left ? vertical.left(0).border_l_1() : vertical.right(0).border_r_1();
     };
+    const brackets = () => [true, false].flatMap((top) => [true, false].map((left) => bracket(top, left)));
 
     const agentRow = (a, last) => {
       const status = STATUS[a.status];
@@ -101,16 +107,14 @@ export default class CogitatorSide extends View {
       const mark = a.status === "working"
         ? blink(div(), div()).text_color(iconColor)
         : svg(`${UI}${status.icon}`).size(12).flex_none().text_color(iconColor);
-      return h_flex().id(`agent:${a.address}`).relative().h(30).pl(34).pr(8).gap(8).items_center().flex_none()
+      return h_flex().id(`agent:${a.address}`).relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(8).gap(8).items_center().flex_none()
         .when(a.focused, (el) => el.bg(t.selected))
         .cursor_pointer()
         .accessibility_label(`${a.name}, ${status.word.toLowerCase()}`)
         .on_click(() => run("agent.focus", { terminal: a.address }))
-        .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? MID : 30).bg(t.border))
-        .child(div().absolute().left(TREE_X).top(MID).w(10).h(1).bg(t.border))
-        .when(a.focused, (el) =>
-          el.child(bracket("top", "left")).child(bracket("top", "right")).child(bracket("bottom", "left")).child(bracket("bottom", "right")),
-        )
+        .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
+        .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
+        .when(a.focused, (el) => el.children(brackets()))
         .child(unit(a.address).size(22).flex_none().text_color(iconColor))
         .child(div().min_w(0).truncate().text_color(tone(status.nameTone, t)).child(a.name.toUpperCase()))
         .child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader))

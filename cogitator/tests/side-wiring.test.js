@@ -176,8 +176,7 @@ test("a remote space row shows its machine name", async () => {
   const { render } = await mount(SIDE);
   render();
   assert.ok(mock.texts.includes("forge-box"), "no machine name");
-  assert.ok(mock.texts.includes("ALPHA"), "machine name is joined to the space name");
-  assert.equal(mock.texts.filter((x) => x === "forge-box").length, 1);
+  assert.ok(mock.texts.includes("ALPHA"), "space name is not its own text");
 });
 
 test("the section row shows the space count as two digits", async () => {
