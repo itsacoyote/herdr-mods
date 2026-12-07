@@ -99,7 +99,7 @@ const REGEX_AFTER_ID = new Set(["return", "typeof", "case", "in", "of", "delete"
 
 function tokenize(src) {
   const out = [];
-  const modes = []; // "tpl" frames hold the brace depth at which `${` was opened
+  const modes = []; // brace depth at each open `${`
   let i = 0;
   let braceDepth = 0;
   const prev = () => out.at(-1);
