@@ -420,6 +420,18 @@ test("idle units have no corner mark and blocked units have an amber mark", asyn
   assert.equal(boxOf("rail-mark-orders.svg").calls.text_color[0], THEME.blocked);
 });
 
+test("rail corner marks sit on a chrome halo", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1"), agent("t2", "s1", { status: "done" })] });
+  const { render } = await mount(SIDE);
+  render();
+  for (const file of ["rail-mark-orders.svg", "rail-mark-done.svg"]) {
+    const glyph = boxOf(file);
+    const halo = mock.els.find((el) => el.kids.includes(glyph));
+    assert.equal(halo.calls.bg[0], THEME.chrome, file);
+  }
+});
+
 test("done units get a check mark and working units blink", async () => {
   mock.layout = sidebarLayout(44);
   load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "working" })] });
@@ -427,6 +439,14 @@ test("done units get a check mark and working units blink", async () => {
   render();
   assert.ok(mock.svgs.some((p) => p.endsWith("rail-mark-done.svg")));
   assert.ok(mock.texts.includes("▌"));
+});
+
+test("with exactly three blocked agents the alert label lists all three names", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: ["t1", "t2", "t3"].map((n) => blocked(n, "s1")) });
+  const { render } = await mount(SIDE);
+  render();
+  for (const n of ["T1", "T2", "T3"]) assert.ok(mock.labels.alert.includes(`JOB ${n}`), mock.labels.alert);
+  assert.ok(!mock.labels.alert.includes("AGENTS AWAITING ORDERS"), mock.labels.alert);
 });
 
 test("collapse saves the measured width when a size event has arrived", async () => {

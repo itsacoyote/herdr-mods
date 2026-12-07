@@ -12,9 +12,17 @@ export const META = Symbol("meta");
 const kidsOf = (x) => (Array.isArray(x) ? x.flatMap(kidsOf) : x?.[META] ? [x[META]] : []);
 
 // gpui-kit.d.ts types child()/children() items as Element | Entity | string | number | boolean.
-const checkKids = (x) => {
-  if (Array.isArray(x)) x.forEach(checkKids);
-  else if (x == null) throw new TypeError(`child()/children() got ${x}`);
+const checkKid = (x) => {
+  if (x == null) throw new TypeError(`child()/children() got ${x}`);
+  if (Array.isArray(x)) throw new TypeError("child()/children() items cannot be arrays");
+};
+const checkChild = (x) => {
+  if (Array.isArray(x)) throw new TypeError("child() takes one item, not an array");
+  checkKid(x);
+};
+const checkChildren = (x) => {
+  if (x == null || typeof x[Symbol.iterator] !== "function") throw new TypeError("children() takes an iterable");
+  for (const item of x) checkKid(item);
 };
 
 const element = (box = {}) => {
@@ -45,13 +53,15 @@ const element = (box = {}) => {
     w(v) { box.w = v; },
     h(v) { box.h = v; },
     size(v) { box.w = box.h = v; },
-    child(x) { checkKids(x); box.kids.push(...kidsOf(x)); collectText(x); },
-    children(x) { checkKids(x); box.kids.push(...kidsOf(x)); collectText(x); },
+    child(x) { checkChild(x); box.kids.push(...kidsOf(x)); collectText(x); },
+    children(x) { checkChildren(x); box.kids.push(...kidsOf(x)); collectText(x); },
     frames(list) { collectText(list); },
     bg(color) { mock.fills.push(color); },
     text_color(color) { mock.textColors.push(color); },
     on_size_change(fn) { mock.onSize = fn; },
-    when(cond, fn) { if (cond) fn(proxy); },
+    when(cond, fn) {
+      if (cond && fn(proxy) !== proxy) throw new TypeError("when() callback must return its element");
+    },
   };
   const proxy = new Proxy(function () {}, {
     get: (_target, key) => {

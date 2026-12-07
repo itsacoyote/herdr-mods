@@ -163,6 +163,13 @@ test("a tab's status glyph is drawn at its own size", async () => {
   assert.deepEqual([box("status-orders.svg").w, box("status-orders.svg").h], [8, 13]);
 });
 
+test("the tab chamfer is drawn in the bar's chrome color", async () => {
+  mock.spaces = [space([tab("t1", 1, { active: true })])];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(mock.svgBoxes.find((b) => b.path.endsWith("chamfer.svg")).calls.text_color[0], THEME.chrome);
+});
+
 test("the tab row scrolls sideways, tracks a scroll handle and caps each label at 170 px", async () => {
   mock.spaces = [space([tab("t1", 1), tab("t2", 2, { active: true })])];
   const { view, render } = await mount(TABS);

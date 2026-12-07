@@ -42,5 +42,16 @@ test("child() and children() reject null and undefined like the real API", async
   assert.throws(() => div().child(undefined), TypeError);
   assert.throws(() => div().children([div(), null]), TypeError);
   assert.throws(() => div().children([[div(), undefined]]), TypeError);
+  assert.throws(() => div().children([[div()]]), TypeError);
+  assert.throws(() => div().children(div()), TypeError);
+  assert.throws(() => div().children(null), TypeError);
+  assert.throws(() => div().child([div()]), TypeError);
   assert.doesNotThrow(() => div().child("a").child(0).child(false).children([div(), "b"]));
+});
+
+test("when() throws if its callback does not return the element", async () => {
+  const { div } = await import("./stubs/gpui.js");
+  assert.throws(() => div().when(true, (el) => { el.bg("x"); }), TypeError);
+  assert.doesNotThrow(() => div().when(true, (el) => el.bg("x")));
+  assert.doesNotThrow(() => div().when(false, () => undefined));
 });
