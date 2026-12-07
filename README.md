@@ -5,6 +5,7 @@ My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared pub
 ## Items
 
 - [`session-notes/`](session-notes/RECIPE.md) — layout: Herdr's `main` window plus a right-side column with a Markdown note for each tab.
+- [`cogitator/`](cogitator/RECIPE.md) — layout: a dark green "cogitator" look with planet and unit pictures in a sidebar that shrinks to a rail.
 
 ## Layout of an item
 
@@ -25,7 +26,9 @@ A layout item:
   RECIPE.md
   layouts/<name>.json
   mods/<name>/        # one folder for each mod the layout needs
+  themes/<name>.json  # optional, a theme the layout names
   keys.json           # optional
+  design/             # optional, not installed
   tests/              # optional, not installed
 ```
 
@@ -79,11 +82,17 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
    cp -n <item>/layouts/<name>.json ~/.config/herdr-app/layouts/<new-name>.json
    ```
 
-4. If you renamed a mod, update the `mod` names inside the layout JSON.
+4. If the item has a `themes/` folder, copy each theme file the same way:
 
-5. If you renamed the layout, rename its `layout:<name>` section in the keys you merged to `layout:<new-name>`.
+   ```bash
+   cp -n <item>/themes/<theme>.json ~/.config/herdr-app/themes/<theme>.json
+   ```
 
-6. Switch to it. Press the key bound to `layout.switch` to switch back (see `~/.config/herdr-app/keys.json`; `cmd-shift-l` on my Mac).
+5. If you renamed a mod, update the `mod` names inside the layout JSON.
+
+6. If you renamed the layout, rename its `layout:<name>` section in the keys you merged to `layout:<new-name>`.
+
+7. Switch to it. Press the key bound to `layout.switch` to switch back (see `~/.config/herdr-app/keys.json`; `cmd-shift-l` on my Mac).
 
    ```bash
    herdr-app do layout.switch:<new-name>
@@ -92,7 +101,7 @@ Each item folder mirrors `~/.config/herdr-app/`. Item folders sit at the repo ro
 ## Remove
 
 1. If the layout is shown, switch away first with the key bound to `layout.switch`.
-2. Delete the copied mod folders and the layout file.
+2. Delete the copied mod folders, the layout file and any theme files you copied.
 3. Remove the keys you merged from the item's `keys.json`.
 4. For each mod folder you deleted in step 2, delete `~/.config/herdr-app/data/<new-name>/` (the installed name, not the item's original name) to remove what that mod stored.
 
