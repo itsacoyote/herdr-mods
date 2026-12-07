@@ -53,7 +53,8 @@ export function assignIcons(saved, tree) {
   let changed = false;
   for (const { space, agents } of tree) {
     if (!Object.hasOwn(out.worlds, space.id)) {
-      put(out.worlds, space.id, leastUsed(Object.values(out.worlds)));
+      const held = new Set(tree.filter((n) => n.space.id !== space.id && Object.hasOwn(out.worlds, n.space.id)).map((n) => out.worlds[n.space.id]));
+      put(out.worlds, space.id, leastUsed(Object.values(out.worlds), held));
       changed = true;
     }
     for (const { address } of agents) {

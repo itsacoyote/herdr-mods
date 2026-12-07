@@ -217,3 +217,10 @@ test("a ready machine with no live spaces keeps its worlds while another machine
   assert.equal(r.changed, false);
   assert.equal(r.saved.worlds["vps/s1"], 0);
 });
+
+test("a new space skips worlds held by other live spaces even when saved offline spaces fill the rest", () => {
+  const saved = { worlds: { s1: 0, "vps/o1": 1, "vps/o2": 2, "vps/o3": 3, "vps/o4": 4, "vps/o5": 5, "vps/o6": 6, "vps/o7": 7 }, units: {} };
+  const { saved: out } = assignIcons(saved, [entry("s1"), entry("s2")]);
+  assert.equal(out.worlds.s1, 0);
+  assert.notEqual(out.worlds.s2, 0);
+});
