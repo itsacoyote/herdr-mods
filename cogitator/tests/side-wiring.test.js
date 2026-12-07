@@ -492,3 +492,25 @@ test("the alert box is a status region that reads the text it shows", async () =
   render();
   assert.ok(mock.labels.alert.includes("4 AGENTS AWAITING ORDERS"));
 });
+
+const boxOf = (file) => mock.svgBoxes.find((b) => b.path.endsWith(file));
+
+test("each wide status glyph is drawn at its own size", async () => {
+  load({
+    spaces: [space("s1", "alpha")],
+    agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "blocked" }), agent("t3", "s1", { status: "idle" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([boxOf("status-done.svg").w, boxOf("status-done.svg").h], [10, 12]);
+  assert.deepEqual([boxOf("status-orders.svg").w, boxOf("status-orders.svg").h], [8, 13]);
+  assert.deepEqual([boxOf("status-idle.svg").w, boxOf("status-idle.svg").h], [2, 2]);
+});
+
+test("each rail corner mark is drawn at its own size", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([boxOf("rail-mark-orders.svg").w, boxOf("rail-mark-orders.svg").h], [6, 9]);
+  assert.deepEqual([boxOf("rail-mark-done.svg").w, boxOf("rail-mark-done.svg").h], [8, 8]);
+});

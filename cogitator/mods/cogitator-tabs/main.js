@@ -12,7 +12,8 @@ const TAB_GAP = 2;
 const TAB_PAD_L = 14;
 const TAB_PAD_R = 20;
 const TAB_TEXT = 13;
-const GLYPH_PX = 12;
+const GLYPH_CELL_W = 10;
+const GLYPH_CELL_H = 14;
 const GLYPH_GAP = 8;
 const SPACE_GAP = 8;
 const TOP_LINE_H = 2;
@@ -32,6 +33,10 @@ export default class CogitatorTabs extends View {
 
     const tabs = space?.tabs ?? [];
 
+    const glyphCell = ({ icon, size: [w, h], tone }) =>
+      h_flex().w(GLYPH_CELL_W).h(GLYPH_CELL_H).flex_none().items_center().justify_center()
+        .child(svg(`${UI}${icon}`).w(w).h(h).flex_none().text_color(color(tone)));
+
     const tabEl = (tab, i) => {
       const view = tabView(tab);
       const fill = view.fill && t[view.fill];
@@ -47,7 +52,7 @@ export default class CogitatorTabs extends View {
         .when(!fill && tab.status === "blocked", (el) => el.hover((s) => s.bg(t.raised)))
         .when(!fill && tab.status !== "blocked", (el) => el.hover((s) => s.bg(t.raised).text_color(t.foreground)))
         .child(label)
-        .when(Boolean(view.glyph), (el) => el.child(svg(`${UI}${view.glyph.icon}`).size(GLYPH_PX).flex_none().text_color(color(view.glyph.tone))))
+        .when(Boolean(view.glyph), (el) => el.child(glyphCell(view.glyph)))
         .when(tab.active, (el) => el.child(div().absolute().top(0).left(0).right(CHAMFER_PX).h(TOP_LINE_H).bg(color(view.lineTone))))
         .child(svg(CHAMFER_SVG).absolute().top(0).right(0).size(CHAMFER_PX).text_color(t.chrome));
     };

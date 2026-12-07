@@ -30,7 +30,8 @@ const RAIL_GAP_H = 8;
 const RAIL_WORLD_H = 32;
 const RAIL_UNIT_H = 30;
 const RAIL_GLYPH = 22;
-const RAIL_MARK = 8;
+const GLYPH_CELL_W = 10;
+const GLYPH_CELL_H = 14;
 const RAIL_HALO = 12;
 const RAIL_HALO_INSET = 3;
 const RAIL_RULE_W = 28;
@@ -156,12 +157,17 @@ export default class CogitatorSide extends View {
     };
     const brackets = () => [true, false].flatMap((top) => [true, false].map((left) => bracket(top, left)));
 
+    const glyphCell = (glyph) =>
+      h_flex().w(GLYPH_CELL_W).h(GLYPH_CELL_H).flex_none().items_center().justify_center().child(glyph);
+
     const agentRow = (a, last) => {
       const status = STATUS[a.status];
       const iconColor = tone(status.iconTone, t);
-      const mark = a.status === "working"
-        ? blink(div(), div()).text_color(iconColor)
-        : svg(`${UI}${status.icon}`).size(12).flex_none().text_color(iconColor);
+      const mark = glyphCell(
+        a.status === "working"
+          ? blink(div(), div()).text_color(iconColor)
+          : svg(`${UI}${status.icon}`).w(status.size[0]).h(status.size[1]).flex_none().text_color(iconColor),
+      );
       return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(8).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected))
@@ -216,10 +222,10 @@ export default class CogitatorSide extends View {
         );
 
     const railMark = (status, color) => {
-      const { railMark: file } = STATUS[status];
+      const { railMark: file, railSize } = STATUS[status];
       const glyph = status === "working"
         ? blink(div(), div()).text_color(color)
-        : file && svg(`${UI}${file}`).size(RAIL_MARK).flex_none().text_color(color);
+        : file && svg(`${UI}${file}`).w(railSize[0]).h(railSize[1]).flex_none().text_color(color);
       if (!glyph) return null;
       return div().absolute().top(RAIL_HALO_INSET).right(RAIL_HALO_INSET).size(RAIL_HALO).flex_none()
         .flex().items_center().justify_center().bg(t.chrome).child(glyph);

@@ -74,6 +74,18 @@ test("every mod icon matches its design copy byte for byte", () => {
   assert.equal(count, 28);
 });
 
+test("every STATUS size is the viewBox of its icon", () => {
+  const sizeOf = (name) => {
+    const [w, h] = read("mods", "cogitator-side", "icons", "ui", name).match(/viewBox="0 0 (\d+) (\d+)"/).slice(1).map(Number);
+    return [w, h];
+  };
+  for (const [name, entry] of Object.entries(STATUS)) {
+    assert.deepEqual(entry.size, sizeOf(entry.icon), `${name} glyph size`);
+    if (entry.railMark) assert.deepEqual(entry.railSize, sizeOf(entry.railMark), `${name} rail mark size`);
+    else assert.equal(entry.railSize, null, `${name} has a rail size without a mark`);
+  }
+});
+
 test("every roster name has a 24x24 glyph and every status icon exists", () => {
   for (const name of [...ROSTER.worlds, ...ROSTER.units]) {
     const svg = read("mods", "cogitator-side", "icons", "glyph", `${name}.svg`);

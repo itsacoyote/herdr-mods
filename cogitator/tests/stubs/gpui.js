@@ -6,7 +6,7 @@ const collectText = (x) => {
   else if (Array.isArray(x)) x.forEach(collectText);
 };
 
-const element = () => {
+const element = (box = null) => {
   const state = { id: null, click: null };
   const attach = () => { if (state.id != null && state.click) mock.clicks[state.id] = state.click; };
   const record = {
@@ -25,6 +25,9 @@ const element = () => {
       fn(recorder);
       mock.hovers[state.id] = calls;
     },
+    w(v) { if (box) box.w = v; },
+    h(v) { if (box) box.h = v; },
+    size(v) { if (box) box.w = box.h = v; },
     child: collectText,
     children: collectText,
     frames(list) { collectText(list); },
@@ -46,7 +49,12 @@ const element = () => {
 
 export class View {}
 export const div = () => element();
-export const svg = (path) => { mock.svgs.push(path); return element(); };
+export const svg = (path) => {
+  mock.svgs.push(path);
+  const box = { path };
+  mock.svgBoxes.push(box);
+  return element(box);
+};
 export const image = () => element();
 export const h_flex = () => element();
 export const v_flex = () => element();

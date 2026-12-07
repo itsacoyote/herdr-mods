@@ -1,11 +1,12 @@
 // Icon values are bare file names; each main.js prefixes its own mods/<mod>/icons/ui/ folder.
 export const TONES = { bright: "#c8f7c4", leader: "#3f6d46" };
 
+// size and railSize are the icons' own viewBox sizes, so a glyph is never stretched to a square.
 export const STATUS = {
-  working: { word: "WORKING", icon: "status-working.svg", iconTone: "bright", nameTone: "bright", wordTone: "accent", railMark: null },
-  blocked: { word: "ORDERS", icon: "status-orders.svg", iconTone: "amber", nameTone: "amber", wordTone: "amber", railMark: "rail-mark-orders.svg" },
-  done: { word: "DONE", icon: "status-done.svg", iconTone: "text", nameTone: "text", wordTone: "muted", railMark: "rail-mark-done.svg" },
-  idle: { word: "STANDBY", icon: "status-idle.svg", iconTone: "dim", nameTone: "dim", wordTone: "dim", railMark: null },
+  working: { word: "WORKING", icon: "status-working.svg", size: [6, 12], iconTone: "bright", nameTone: "bright", wordTone: "accent", railMark: null, railSize: null },
+  blocked: { word: "ORDERS", icon: "status-orders.svg", size: [8, 13], iconTone: "amber", nameTone: "amber", wordTone: "amber", railMark: "rail-mark-orders.svg", railSize: [6, 9] },
+  done: { word: "DONE", icon: "status-done.svg", size: [10, 12], iconTone: "text", nameTone: "text", wordTone: "muted", railMark: "rail-mark-done.svg", railSize: [8, 8] },
+  idle: { word: "STANDBY", icon: "status-idle.svg", size: [2, 2], iconTone: "dim", nameTone: "dim", wordTone: "dim", railMark: null, railSize: null },
 };
 
 // Amber means "needs the user"; this is the only reader of the theme's blocked color.

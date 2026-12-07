@@ -124,3 +124,12 @@ test("tabs are tab roles with a position and a selected state inside a tab list"
   assert.equal(mock.labels["tab-scroll"], "Tabs");
   assert.equal(mock.roles["tabs:new"], "button");
 });
+
+test("a tab's status glyph is drawn at its own size", async () => {
+  mock.spaces = [space([tab("t1", 1, { status: "done" }), tab("t2", 2, { status: "blocked" })])];
+  const { render } = await mount(TABS);
+  render();
+  const box = (file) => mock.svgBoxes.find((b) => b.path.endsWith(file));
+  assert.deepEqual([box("status-done.svg").w, box("status-done.svg").h], [10, 12]);
+  assert.deepEqual([box("status-orders.svg").w, box("status-orders.svg").h], [8, 13]);
+});

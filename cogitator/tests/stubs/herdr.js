@@ -4,7 +4,7 @@ const initial = () => ({
   window: { visible: true }, props: {}, checking: false,
   runCalls: [], orderCalls: [],
   clicks: {}, tooltips: {}, labels: {}, texts: [], svgs: [], fills: [], textColors: [], onSize: null, scrolls: [], hovers: {},
-  roles: {}, selected: {}, positions: {},
+  roles: {}, selected: {}, positions: {}, svgBoxes: [],
 });
 export const mock = {
   ...initial(),
