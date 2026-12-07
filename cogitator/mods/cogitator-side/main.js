@@ -146,8 +146,8 @@ export default class CogitatorSide extends View {
     const doubleRule = () => v_flex().mx(10).flex_none().child(line()).child(div().h(2)).child(line());
 
     const sectionRow = () =>
-      h_flex().h(40).px(10).gap(10).items_center().flex_none()
-        .child(div().flex_none().text_size(SECTION_TEXT).text_color(t.foreground).px(8).py(3).border_1().border_color(t.border).child("SPACES"))
+      h_flex().h(40).px(12).gap(10).items_center().flex_none()
+        .child(div().flex_none().text_size(SECTION_TEXT).text_color(t.foreground).pl(8).pr(6).py(3).border_1().border_color(t.border).child("SPACES"))
         .child(line().flex_1())
         .child(div().flex_none().text_size(SECTION_TEXT).text_color(t.muted).child(pad2(spaceList.length)));
 
