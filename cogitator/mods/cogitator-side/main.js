@@ -75,6 +75,7 @@ export default class CogitatorSide extends View {
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
     const small = (el, color) => el.flex_none().text_size(10).text_color(color);
+    const warn = amber(t);
 
     const header = () =>
       h_flex().h(52).px(14).gap(10).items_center().flex_none()
@@ -147,22 +148,20 @@ export default class CogitatorSide extends View {
     const alertLine = ({ name, space: spaceName, tab }) =>
       // Separate children: untrusted names must not affect each other's text direction.
       h_flex().gap(6).items_center().min_w(0)
-        .child(div().min_w(0).truncate().text_color(amber(t)).child(name.toUpperCase()))
-        .child(" ")
+        .child(div().min_w(0).truncate().text_color(warn).child(name.toUpperCase()))
         .child(small(div(), t.muted).min_w(0).truncate().child(spaceName.toUpperCase()))
-        .child(" ")
         .child(small(div(), t.muted).min_w(0).truncate().child(tab.toUpperCase()));
 
     const alertBox = (list) =>
-      v_flex().mx(10).mb(8).p(8).gap(4).flex_none().border_1().border_color(amber(t))
+      v_flex().mx(10).mb(8).p(8).gap(4).flex_none().border_1().border_color(warn)
         .child(
           h_flex().gap(6).items_center()
-            .child(svg(`${UI}alert-triangle.svg`).size(12).flex_none().text_color(amber(t)))
-            .child(small(div(), amber(t)).child("AWAITING ORDERS")),
+            .child(svg(`${UI}alert-triangle.svg`).size(12).flex_none().text_color(warn))
+            .child(small(div(), warn).child("AWAITING ORDERS")),
         )
         .children(
           list.length > ALERT_LIST_MAX
-            ? [small(div(), amber(t)).child(`${list.length} AGENTS AWAITING ORDERS`)]
+            ? [small(div(), warn).child(`${list.length} AGENTS AWAITING ORDERS`)]
             : list.map(alertLine),
         );
 
@@ -170,7 +169,7 @@ export default class CogitatorSide extends View {
       h_flex().h(FOOTER_H).px(14).gap(6).items_center().flex_none().border_t_1().border_color(t.border)
         .child(small(div(), t.muted).child(`${working} WORKING`))
         .child(small(div(), t.muted).child("·"))
-        .child(small(div(), orders ? amber(t) : t.muted).child(`${orders} ORDERS`))
+        .child(small(div(), orders ? warn : t.muted).child(`${orders} ORDERS`))
         .child(div().flex_1())
         .child(
           h_flex().id("footer:collapse").size(COLLAPSE_BTN).flex_none().items_center().justify_center()
