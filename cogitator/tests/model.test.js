@@ -1,0 +1,137 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { STATUS, TONES, amber, statusOf, tone } from "../mods/cogitator-side/status.js";
+import { agentName, agentOrder, alerts, cleanTitle, counts, isNarrow, pad2, sidebarTree } from "../mods/cogitator-side/model.js";
+
+const theme = { foreground: "#9fe8a0", colors: { accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" } };
+
+const tab = (over = {}) => ({ id: "t1", name: "2", named: false, ...over });
+const agent = (over = {}) => ({
+  address: "a1", space: "s1", tab: "t1", tab_name: "2", status: "idle", focused: false,
+  title: "", program: { key: "claude", name: "Claude Code" }, ...over,
+});
+const space = (over = {}) => ({ id: "s1", name: "alpha", machine: null, active: false, status: null, tabs: [tab()], ...over });
+
+test("statusOf maps the four herdr states and treats anything else as idle", () => {
+  for (const s of ["working", "blocked", "done", "idle"]) assert.equal(statusOf(s), s);
+  for (const s of ["bogus", null, undefined, 3, "constructor", "__proto__"]) assert.equal(statusOf(s), "idle");
+  assert.equal(amber(theme), "#e8a93a");
+  assert.equal(TONES.bright, "#c8f7c4");
+  assert.equal(TONES.leader, "#3f6d46");
+  assert.equal(tone("bright", theme), "#c8f7c4");
+  assert.equal(tone("text", theme), "#9fe8a0");
+  assert.equal(tone("amber", theme), "#e8a93a");
+  assert.equal(STATUS.blocked.word, "ORDERS");
+  assert.equal(STATUS.idle.word, "STANDBY");
+});
+
+test("STATUS icons are bare file names", () => {
+  for (const [name, entry] of Object.entries(STATUS)) {
+    assert.match(entry.icon, /^[\w-]+\.svg$/, name);
+    assert.doesNotMatch(entry.icon, /\//);
+  }
+});
+
+test("a named tab gives the agent its tab name", () => {
+  assert.equal(agentName(agent({ title: "something" }), tab({ name: "build", named: true })), "build");
+});
+
+test("an unnamed tab falls back to the cleaned terminal title", () => {
+  assert.equal(agentName(agent({ title: "Fix the login bug" }), tab()), "Fix the login bug");
+  assert.equal(agentName(agent({ title: "Fix it" }), undefined), "Fix it");
+});
+
+test("spinner frames and status glyphs do not change the cleaned name", () => {
+  const names = ["⠋ Fix bug", "⠙ Fix bug", "✳ Fix bug", "[ ! ] Fix bug", "Fix bug ⠹", "Fix bug"];
+  for (const title of names) assert.equal(agentName(agent({ title }), tab()), "Fix bug", title);
+});
+
+test("control, format, bidi and private-use characters are removed and long titles clip by code point", () => {
+  assert.equal(cleanTitle("a\u0007b‮c​de", 20), "abcde");
+  assert.equal(cleanTitle("one \n\t two   three", 20), "one two three");
+  assert.equal(cleanTitle("ab😀😀😀", 3), "ab😀");
+  assert.equal(cleanTitle("\u0007‮", 5), null);
+  assert.equal(cleanTitle(42, 5), null);
+});
+
+test("a title equal to the program name, a path or user@host falls back to the program name", () => {
+  for (const title of ["claude code", "Claude Code", "~/code/herdr-mods", "/usr/local/bin", "me@laptop", "me@laptop: ~/code", "~"]) {
+    assert.equal(agentName(agent({ title }), tab()), "Claude Code", title);
+  }
+  assert.equal(agentName(agent({ title: "", program: { key: "x", name: "" } }), tab()), "agent");
+});
+
+test("sidebarTree keeps spaces() order and puts each agent under its space with name, status and tab name", () => {
+  const spaces = [
+    space({ id: "s2", name: "beta", active: true, status: "working", tabs: [tab({ id: "t9", name: "deploy", named: true })] }),
+    space({ id: "s1", name: "alpha" }),
+  ];
+  const agents = [
+    agent({ address: "a1", space: "s1", status: "idle", title: "⠋ one" }),
+    agent({ address: "a2", space: "s2", tab: "t9", status: "working", focused: true, title: "two" }),
+    agent({ address: "a3", space: "s2", tab: "t9", status: "weird", title: "three" }),
+    agent({ address: "a4", space: "gone", title: "lost" }),
+  ];
+  const tree = sidebarTree(spaces, agents);
+  assert.deepEqual(tree, [
+    {
+      space: { id: "s2", name: "beta", machine: null, active: true, status: "working" },
+      agents: [
+        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy" },
+        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy" },
+      ],
+    },
+    {
+      space: { id: "s1", name: "alpha", machine: null, active: false, status: "idle" },
+      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2" }],
+    },
+  ]);
+  assert.deepEqual(sidebarTree([], agents), []);
+});
+
+test("a kept helper agent appears as a normal row in its space", () => {
+  const tree = sidebarTree([space()], [agent({ address: "a1", title: "lead" }), agent({ address: "a1/h1", title: "helper" })]);
+  assert.deepEqual(tree[0].agents.map((a) => [a.address, a.name]), [["a1", "lead"], ["a1/h1", "helper"]]);
+});
+
+test("sidebarTree carries the machine name of a remote space", () => {
+  const tree = sidebarTree([space({ machine: "box" }), space({ id: "s2" })], []);
+  assert.equal(tree[0].space.machine, "box");
+  assert.equal(tree[1].space.machine, null);
+  assert.deepEqual(tree[0].agents, []);
+});
+
+test("agentOrder lists every agent in sidebar order", () => {
+  const tree = sidebarTree(
+    [space({ id: "s2" }), space({ id: "s1" })],
+    [agent({ address: "x", space: "s1" }), agent({ address: "y", space: "s2" }), agent({ address: "z", space: "s1" })],
+  );
+  assert.deepEqual(agentOrder(tree), ["y", "x", "z"]);
+});
+
+test("counts and alerts report working and blocked agents with their space and tab", () => {
+  const tree = sidebarTree(
+    [space({ tabs: [tab({ id: "t1", name: "main-tab", named: true }), tab({ id: "t2", name: "2" })] })],
+    [
+      agent({ address: "a", status: "working", title: "w" }),
+      agent({ address: "b", status: "blocked", tab: "t2", title: "needs you" }),
+      agent({ address: "c", status: "blocked", title: "also" }),
+      agent({ address: "d", status: "done", title: "d" }),
+    ],
+  );
+  assert.deepEqual(counts(tree), { working: 1, orders: 2 });
+  assert.deepEqual(alerts(tree), [
+    { name: "needs you", space: "alpha", tab: "2" },
+    { name: "main-tab", space: "alpha", tab: "main-tab" },
+  ]);
+  assert.deepEqual(counts([]), { working: 0, orders: 0 });
+  assert.deepEqual(alerts([]), []);
+});
+
+test("isNarrow is true below 160 px and false at 160", () => {
+  assert.equal(isNarrow(159), true);
+  assert.equal(isNarrow(160), false);
+  assert.equal(isNarrow(44), true);
+  assert.equal(pad2(3), "03");
+  assert.equal(pad2(12), "12");
+});
