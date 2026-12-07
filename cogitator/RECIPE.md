@@ -14,11 +14,11 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
   - An alert box titled `AWAITING ORDERS`, only while an agent is blocked. It lists up to 3 agents with their space and tab. With 4 or more it shows `<n> AGENTS AWAITING ORDERS`.
   - A footer with `<n> WORKING`, `<n> ORDERS` and a collapse button.
 - Status words: `WORKING`, `ORDERS` (blocked), `DONE`, `STANDBY` (idle). Blocked rows use the amber color. Amber is used for nothing else.
-- Below 160px the sidebar is a rail. It shows a cog button at the top, then one planet picture per space and one unit picture per agent, with no text. A space or unit has a small corner mark: a check for done, an orders mark for blocked, a blinking cursor for working, none for idle. A tooltip shows the name, status, space and tab.
+- Below 160px the sidebar is a rail. It shows a cog button at the top, then one planet picture per space and one unit picture per agent, with no text. A space or unit has a small corner mark: a check for done, an orders mark for blocked, a blinking cursor for working, none for idle. A unit's tooltip shows name, status, space and tab; a planet's shows the space name and status.
 - Tab bar, 30px tall, above the panes. One tab per tab of the active space, then a `+` button. The space name sits at the right end, in capitals.
   - A tab shows its name in capitals, or its position number when it has no name. A tab with an agent also shows the status glyph.
   - The active tab has the `selected` fill and a 2px line at its top in the accent color (amber when blocked).
-  - Each tab has a small chamfer (cut corner) at its top right.
+  - The active or hovered tab shows a small chamfer at its top right.
 - The panes use Herdr's shipped pane header (`pane`). The focused pane has a 1px accent border.
 
 ## How it behaves
@@ -28,7 +28,7 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
 - Each space gets a planet and each agent a unit from a set of 8 each. A new item takes the picture that fewer items use, the lowest number first. After 8, pictures repeat. Agents that are live in the same space get different units while one is free. The choice is stored and kept after a restart. Closing a space or agent removes its entry, after two agreeing checks and only for a machine that is ready.
 - The agent order in the sidebar is passed to Herdr with `setAgentOrder`.
 - The only motion is the blinking cursor of a working agent.
-- Names that programs set (terminal titles, tab names, space names) are cleaned: control, invisible and direction characters are removed, and long names are cut.
+- Names are cleaned before they are shown: control and invisible characters are removed and long names are cut. Terminal titles also drop leading spinner or status marks; space and tab names keep what you typed.
 - The sidebar and tab bar only read and select. Nothing here renames a tab, moves a space or changes keys. No `keys.json` ships.
 
 ## Built from
@@ -39,11 +39,11 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
   - `sidebar`: a column, `size: { px: 240 }`, `min: 44`, `resizable: true`, holding one block `sidebar-body` with `content: { mod: "cogitator-side" }` and no props.
   - `work`: a column with `resizable: false`. It holds the block `tabs` (`size: { px: 30 }`, `content: { mod: "cogitator-tabs" }`) and the block `main` (the active tab's panes, with `header: { content: { mod: "pane" } }`, `focus: { width: 1, color: "accent" }`, `lone: true`).
 - `themes/cogitator.json`: the theme the layout names.
-- `mods/cogitator-side/` (`place: "none"`): the sidebar and rail. `main.js` is the view. `model.js` (names, tree, counts, alerts), `status.js` (status table) and `assign.js` (picture choice and pruning) import nothing from Herdr. Has `icons/` and `fonts/`.
-- `mods/cogitator-tabs/` (`place: "none"`): the tab bar. `tabs.js` and `status.js` are pure. Has `chamfer.svg` and `icons/`. The two `status.js` files must stay identical.
+- `mods/cogitator-side/` (`place: "none"`): the sidebar and rail. `main.js` is the view. `model.js` (names, tree, counts, alerts), `status.js` (status table), `text.js` (name cleaner) and `assign.js` (picture choice and pruning) import nothing from Herdr. Has `icons/` and `fonts/`.
+- `mods/cogitator-tabs/` (`place: "none"`): the tab bar. `tabs.js`, `text.js` and `status.js` are pure. Has `chamfer.svg` and `icons/`. The two `status.js` files and the two `text.js` files must stay identical.
 - Herdr functions used: `spaces`, `agents`, `terminals`, `machines`, `theme`, `checking`, `run`, `setAgentOrder`, `layout` and `settings` in the sidebar; `spaces`, `theme` and `run` in the tab bar. Herdr commands called with `run`: `space.new`, `space.select`, `agent.focus`, `layout.resize`, `tab.select`, `tab.new`.
 - Storage: the sidebar keeps `icons` and `wide` in its own `localStorage`.
-- The name cleaners in `model.js` and `tabs.js` are written for this item. They are not copied from Herdr's shipped mods.
+- The name cleaner in `text.js` (one copy in each mod, kept identical) is written for this item. It is not copied from Herdr's shipped mods.
 - `tests/`: `node --test` tests. Not installed.
 - No network, no programs (`exec`, `hc`), no timers and no files outside Herdr's own storage.
 
