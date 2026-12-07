@@ -1,0 +1,79 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { mount, mock } from "./load.js";
+import { tabView } from "../mods/cogitator-tabs/tabs.js";
+
+const TABS = "mods/cogitator-tabs/main.js";
+// theme() is flat at runtime (herdr.d.ts); only themes/*.json nests colors.
+const THEME = {
+  foreground: "#9fe8a0", chrome: "#0c150e", raised: "#142318", selected: "#1a2e1f", border: "#2a4730",
+  accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a",
+};
+const AMBER = THEME.blocked;
+
+const tab = (id, index, extra = {}) => ({ id, index, name: String(index), named: false, active: false, status: null, ...extra });
+const space = (tabs, extra = {}) => ({ id: "s1", name: "alpha", tabs, active: true, ...extra });
+
+beforeEach(() => {
+  mock.reset();
+  mock.theme = THEME;
+});
+
+test("tabView caps the label and shows no glyph for a tab without an agent", () => {
+  const view = tabView(tab("t1", 3, { name: "refactor  auth‮\n" + "x".repeat(60) }));
+  assert.equal(view.glyph, null);
+  assert.equal(view.label, "REFACTOR AUTH" + "X".repeat(27));
+  assert.equal(Array.from(view.label).length, 40);
+  assert.equal(tabView(tab("t2", 3, { name: " ​ " })).label, "3");
+});
+
+test("a blocked tab is amber and its top line is amber when active", () => {
+  const inactive = tabView(tab("t1", 1, { status: "blocked" }));
+  assert.equal(inactive.textTone, "amber");
+  assert.equal(inactive.fill, null);
+  const active = tabView(tab("t1", 1, { status: "blocked", active: true }));
+  assert.equal(active.lineTone, "amber");
+  assert.equal(active.fill, "selected");
+  assert.equal(tabView(tab("t2", 2, { active: true })).lineTone, "accent");
+  assert.equal(tabView(tab("t2", 2)).textTone, "muted");
+
+  mock.spaces = [space([tab("t1", 1, { status: "blocked" })])];
+  return mount(TABS).then(({ render }) => {
+    render();
+    assert.ok(mock.textColors.includes(AMBER), "no amber label");
+  });
+});
+
+test("clicking a tab runs tab.select with its id", async () => {
+  mock.spaces = [space([tab("t1", 1, { active: true }), tab("t2", 2)])];
+  const { render, click } = await mount(TABS);
+  render();
+  click("tab:t2");
+  assert.deepEqual(mock.runCalls, [["tab.select", { id: "t2" }]]);
+  assert.equal(mock.labels["tab:t2"], "2");
+});
+
+test("the + button runs tab.new", async () => {
+  mock.spaces = [space([tab("t1", 1)])];
+  const { render, click } = await mount(TABS);
+  render();
+  click("tabs:new");
+  assert.deepEqual(mock.runCalls, [["tab.new", {}]]);
+  assert.equal(mock.labels["tabs:new"], "New tab");
+});
+
+test("no active space renders only the + button", async () => {
+  mock.spaces = [space([tab("t1", 1)], { active: false })];
+  const { render } = await mount(TABS);
+  render();
+  assert.deepEqual(Object.keys(mock.clicks), ["tabs:new"]);
+});
+
+test("a tab label includes its status word and the space name is a separate element", async () => {
+  mock.spaces = [space([tab("t1", 1, { name: "build", status: "working" })])];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(mock.labels["tab:t1"], "BUILD, working");
+  assert.ok(mock.texts.includes("BUILD"));
+  assert.ok(mock.texts.includes("ALPHA"));
+});

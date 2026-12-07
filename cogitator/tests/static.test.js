@@ -389,3 +389,17 @@ test("only status.js reads the blocked theme color", () => {
   assert.ok(hits(pattern, modFiles.filter((f) => f.endsWith("status.js"))).length > 0, "amber() moved out of status.js");
   assert.deepEqual(hits(pattern, outsideStatus), []);
 });
+
+// ---------------------------------------------------------------------------------------------
+// The tab bar carries its own copies so it does not depend on the cogitator-side folder name.
+
+test("the two status.js copies and the tab bar's status icons are byte-identical", () => {
+  assert.ok(readFileSync(at("mods", "cogitator-tabs", "status.js")).equals(readFileSync(at("mods", "cogitator-side", "status.js"))));
+  const tabIcons = readdirSync(at("mods", "cogitator-tabs", "icons", "ui"));
+  const shared = ["status-working.svg", "status-orders.svg", "status-done.svg", "status-idle.svg", "plus.svg", "ornament-rule.svg"];
+  for (const name of shared) {
+    assert.ok(tabIcons.includes(name), `${name} missing from the tab bar`);
+    assert.ok(readFileSync(at("mods", "cogitator-tabs", "icons", "ui", name)).equals(readFileSync(at("mods", "cogitator-side", "icons", "ui", name))), `${name} differs`);
+  }
+  assert.deepEqual(tabIcons.sort(), shared.sort());
+});
