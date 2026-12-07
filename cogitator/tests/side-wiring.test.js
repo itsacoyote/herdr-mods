@@ -682,3 +682,11 @@ test("the icon buttons turn raised on hover and have a tooltip", async () => {
   assert.deepEqual(mock.hovers["rail:expand"], [["bg", THEME.raised]]);
   assert.equal(mock.tooltips["rail:expand"], "Expand sidebar");
 });
+
+test("the active space and the focused agent say so in their labels", async () => {
+  load({ spaces: [space("s1", "alpha", { active: true })], agents: [agent("t1", "s1", { focused: true, title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.labels["space:s1"], "alpha, 1 agent, active");
+  assert.equal(mock.labels["agent:t1"], "refactor, standby, focused");
+});

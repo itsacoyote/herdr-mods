@@ -115,8 +115,9 @@ export default class CogitatorSide extends View {
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
-    const spaceLabel = (space, members) => `${space.name}, ${agentCount(members.length)}`;
-    const agentLabel = (a) => `${a.name}, ${STATUS[a.status].word.toLowerCase()}`;
+    // aria_selected is documented for list options, not buttons, so the state is also spoken in the label.
+    const spaceLabel = (space, members) => `${space.name}, ${agentCount(members.length)}${space.active ? ", active" : ""}`;
+    const agentLabel = (a) => `${a.name}, ${STATUS[a.status].word.toLowerCase()}${a.focused ? ", focused" : ""}`;
 
     const measured = this.currentWidth();
     const narrow = measured != null && isNarrow(measured);
@@ -126,10 +127,10 @@ export default class CogitatorSide extends View {
     const small = (el, color) => el.flex_none().text_size(10).text_color(color);
     const pressable = (el, id, label, action) =>
       el.id(id).role("button").cursor_pointer().accessibility_label(label).on_click(() => action());
-    const iconButton = (id, label, icon, iconPx, action) =>
+    const iconButton = (id, label, icon, [iconW, iconH], action) =>
       hoverRaised(pressable(h_flex().size(ICON_BTN).flex_none().items_center().justify_center().border_1().border_color(t.border), id, label, action))
         .tooltip(label)
-        .child(svg(`${UI}${icon}`).size(iconPx).flex_none().text_color(t.muted));
+        .child(svg(`${UI}${icon}`).w(iconW).h(iconH).flex_none().text_color(t.muted));
     const warn = amber(t);
 
     const header = () =>
@@ -140,7 +141,7 @@ export default class CogitatorSide extends View {
             .child(div().font_family("Cinzel").font_weight(700).text_size(19).text_color(TONES.bright).child("HERDR"))
             .child(small(div(), t.muted).child("COGITATOR · M.42")),
         )
-        .child(iconButton("header:new-space", "New space", "plus.svg", ICON_BTN_ICON, () => run("space.new", {})));
+        .child(iconButton("header:new-space", "New space", "plus.svg", [ICON_BTN_ICON, ICON_BTN_ICON], () => run("space.new", {})));
 
     const line = () => div().h(1).bg(t.border);
     const doubleRule = () => v_flex().mx(10).flex_none().child(line()).child(div().h(2)).child(line());
@@ -218,7 +219,7 @@ export default class CogitatorSide extends View {
       v_flex().id("alert").role("status").accessibility_label(alertText(list)).mx(10).mb(12).px(11).pt(9).pb(10).gap(6).flex_none().border_1().border_color(warn)
         .child(
           h_flex().gap(8).items_center()
-            .child(svg(`${UI}alert-triangle.svg`).size(12).flex_none().text_color(warn))
+            .child(svg(`${UI}alert-triangle.svg`).w(12).h(11).flex_none().text_color(warn))
             .child(div().flex_none().text_size(ALERT_TITLE).text_color(warn).child("AWAITING ORDERS")),
         )
         .children(
@@ -234,7 +235,7 @@ export default class CogitatorSide extends View {
         .child(small(div(), orders ? warn : t.muted).child(`${orders} ORDERS`))
         .child(div().flex_1())
         .child(
-          iconButton("footer:collapse", "Collapse sidebar", "chevron-left.svg", 10, () => {
+          iconButton("footer:collapse", "Collapse sidebar", "chevron-left.svg", [10, 12], () => {
             const px = this.currentWidth();
             if (px !== null) localStorage.setItem(WIDE_KEY, String(px));
             run("layout.resize", { id: SIDEBAR_ID, px: COLLAPSED_PX });
@@ -278,7 +279,7 @@ export default class CogitatorSide extends View {
       v_flex().w(RAIL_W).size_full().overflow_hidden().text_color(t.foreground)
         .child(
           h_flex().w_full().h(HEADER_H).flex_none().items_center().justify_center()
-            .child(iconButton("rail:expand", "Expand sidebar", "cog-mark.svg", RAIL_COG, () => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))),
+            .child(iconButton("rail:expand", "Expand sidebar", "cog-mark.svg", [RAIL_COG, RAIL_COG], () => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))),
         )
         .child(doubleRule())
         .child(
