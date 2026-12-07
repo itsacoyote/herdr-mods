@@ -168,3 +168,7 @@ test("user-chosen names keep their leading brackets and symbols", () => {
   assert.equal(tree[0].agents[0].name, "[wip] api");
   assert.equal(tree[0].agents[0].tabName, "[wip] api");
 });
+
+test("STATUS entries carry no railText; the rail blinks for the working status itself", () => {
+  for (const entry of Object.values(STATUS)) assert.equal("railText" in entry, false);
+});

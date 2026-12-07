@@ -214,8 +214,8 @@ export default class CogitatorSide extends View {
         );
 
     const railMark = (status, color) => {
-      const { railMark: file, railText } = STATUS[status];
-      const glyph = railText
+      const { railMark: file } = STATUS[status];
+      const glyph = status === "working"
         ? blink(div(), div()).text_color(color)
         : file && svg(`${UI}${file}`).size(RAIL_MARK).flex_none().text_color(color);
       if (!glyph) return null;
