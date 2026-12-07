@@ -30,28 +30,30 @@ export default class CogitatorTabs extends View {
     const space = spaces().find((s) => s.active);
     const color = (name) => tone(name, t);
 
-    const tabEl = (tab) => {
+    const tabs = space?.tabs ?? [];
+
+    const tabEl = (tab, i) => {
       const view = tabView(tab);
       const fill = view.fill && t[view.fill];
       const label = div().text_size(TAB_TEXT).whitespace_nowrap().child(view.label);
-      const el = h_flex()
+      return h_flex()
         .id(`tab:${tab.id}`)
+        .role("tab").aria_selected(tab.active).set_position(i + 1, tabs.length)
         .relative().h(BAR_H).flex_none().items_center().gap(GLYPH_GAP).pl(TAB_PAD_L).pr(TAB_PAD_R).cursor_pointer()
         .text_color(color(view.textTone))
         .accessibility_label(view.ariaLabel)
         .on_click(() => run("tab.select", { id: tab.id }))
-        .child(label);
-      if (fill) el.bg(fill);
-      else if (tab.status === "blocked") el.hover((s) => s.bg(t.raised));
-      else el.hover((s) => s.bg(t.raised).text_color(t.foreground));
-      if (view.glyph) el.child(svg(`${UI}${view.glyph.icon}`).size(GLYPH_PX).flex_none().text_color(color(view.glyph.tone)));
-      if (tab.active) el.child(div().absolute().top(0).left(0).right(CHAMFER_PX).h(TOP_LINE_H).bg(color(view.lineTone)));
-      el.child(svg(CHAMFER_SVG).absolute().top(0).right(0).size(CHAMFER_PX).text_color(t.chrome));
-      return el;
+        .when(Boolean(fill), (el) => el.bg(fill))
+        .when(!fill && tab.status === "blocked", (el) => el.hover((s) => s.bg(t.raised)))
+        .when(!fill && tab.status !== "blocked", (el) => el.hover((s) => s.bg(t.raised).text_color(t.foreground)))
+        .child(label)
+        .when(Boolean(view.glyph), (el) => el.child(svg(`${UI}${view.glyph.icon}`).size(GLYPH_PX).flex_none().text_color(color(view.glyph.tone))))
+        .when(tab.active, (el) => el.child(div().absolute().top(0).left(0).right(CHAMFER_PX).h(TOP_LINE_H).bg(color(view.lineTone))))
+        .child(svg(CHAMFER_SVG).absolute().top(0).right(0).size(CHAMFER_PX).text_color(t.chrome));
     };
 
     const newButton = () =>
-      h_flex().id("tabs:new").size(NEW_BTN).flex_none().items_center().justify_center().cursor_pointer()
+      h_flex().id("tabs:new").role("button").size(NEW_BTN).flex_none().items_center().justify_center().cursor_pointer()
         .accessibility_label("New tab")
         .on_click(() => run("tab.new", {}))
         .child(svg(`${UI}plus.svg`).size(NEW_ICON).text_color(t.muted));
@@ -63,8 +65,8 @@ export default class CogitatorTabs extends View {
 
     return h_flex().size_full().items_center().bg(t.chrome).text_color(t.foreground)
       .child(
-        h_flex().min_w(0).h(BAR_H).items_center().gap(TAB_GAP).overflow_hidden()
-          .children((space?.tabs ?? []).map(tabEl)),
+        h_flex().id("tab-scroll").role("tab_list").accessibility_label("Tabs").min_w(0).h(BAR_H).items_center().gap(TAB_GAP).overflow_hidden()
+          .children(tabs.map(tabEl)),
       )
       .child(newButton())
       .child(div().flex_1())

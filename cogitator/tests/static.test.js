@@ -365,12 +365,15 @@ test("chrome text color matches the terminal foreground", () => {
 // ---------------------------------------------------------------------------------------------
 // Req 35: a mod runs a command only on a user click.
 
+// pressable and iconButton wire their last argument to on_click, so a run() there is a click handler.
+const CLICK_OWNERS = new Set(["on_click", "pressable", "iconButton"]);
+
 function runCallsOutsideClick(src) {
   const toks = tokenize(src);
   const stack = [];
   const bad = [];
   toks.forEach((tok, i) => {
-    if (isP(tok, "(")) stack.push(isId(toks[i - 1], "on_click"));
+    if (isP(tok, "(")) stack.push(CLICK_OWNERS.has(toks[i - 1]?.v));
     else if (isP(tok, ")")) stack.pop();
     else if (isId(tok, "run") && isP(toks[i + 1], "(") && !isP(toks[i - 1], ".") && !isId(toks[i - 1], "function") && !stack.some(Boolean)) bad.push(i);
   });
@@ -379,6 +382,8 @@ function runCallsOutsideClick(src) {
 
 test("run is only called inside an on_click handler", () => {
   assert.equal(runCallsOutsideClick(`el.on_click(() => run("a", {}));`), 0);
+  assert.equal(runCallsOutsideClick(`pressable(el, "id", "label", () => run("a", {}));`), 0);
+  assert.equal(runCallsOutsideClick(`iconButton("id", "label", "x.svg", 12, () => run("a", {}));`), 0);
   assert.equal(runCallsOutsideClick(`el.on_click(() => { if (x) run("a"); });`), 0);
   assert.equal(runCallsOutsideClick(`render() { run("a"); }`), 1);
   assert.equal(runCallsOutsideClick(`el.on_click(() => 1); run("a");`), 1);

@@ -14,6 +14,9 @@ const element = () => {
     on_click(fn) { state.click = fn; attach(); },
     tooltip(t) { if (state.id != null) mock.tooltips[state.id] = t; },
     accessibility_label(t) { if (state.id != null) mock.labels[state.id] = t; },
+    role(r) { if (state.id != null) mock.roles[state.id] = r; },
+    aria_selected(v) { if (state.id != null) mock.selected[state.id] = v; },
+    set_position(i, n) { if (state.id != null) mock.positions[state.id] = [i, n]; },
     overflow_y_scroll() { if (state.id != null) mock.scrolls.push(state.id); },
     hover(fn) {
       if (state.id == null) return;

@@ -438,3 +438,57 @@ test("a fractional zoomed width is rounded before it picks wide or narrow", asyn
   render();
   assert.match(text(), /ALPHA/);
 });
+
+test("every clickable site in the wide sidebar is a labelled button", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  for (const id of ["header:new-space", "footer:collapse", "space:s1", "agent:t1"]) {
+    assert.equal(mock.roles[id], "button", id);
+    assert.ok(mock.labels[id], `${id} has no label`);
+  }
+});
+
+test("every clickable site in the rail is a labelled button", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  for (const id of ["rail:expand", "space:s1", "agent:t1"]) {
+    assert.equal(mock.roles[id], "button", id);
+    assert.ok(mock.labels[id], `${id} has no label`);
+  }
+});
+
+test("space rows and agent rows announce whether they are selected", async () => {
+  load({
+    spaces: [space("s1", "alpha", { active: true }), space("s2", "beta")],
+    agents: [agent("t1", "s1", { focused: true }), agent("t2", "s1"), agent("t3", "s2")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([mock.selected["space:s1"], mock.selected["space:s2"]], [true, false]);
+  assert.deepEqual([mock.selected["agent:t1"], mock.selected["agent:t2"], mock.selected["agent:t3"]], [true, false, false]);
+});
+
+test("rail cells announce whether they are selected", async () => {
+  narrow();
+  mock.spaces[0].active = true;
+  mock.agents[0].focused = true;
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([mock.selected["space:s1"], mock.selected["space:s2"]], [true, false]);
+  assert.deepEqual([mock.selected["agent:t1"], mock.selected["agent:t2"]], [true, false]);
+});
+
+test("the alert box is a status region that reads the text it shows", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.roles.alert, "status");
+  const label = mock.labels.alert;
+  for (const part of ["AWAITING ORDERS", "REFACTOR", "FORGE"]) assert.ok(label.includes(part), `${part} missing from ${label}`);
+
+  load({ spaces: [withTab("s1", "forge")], agents: ["t1", "t2", "t3", "t4"].map((n) => blocked(n, "s1")) });
+  render();
+  assert.ok(mock.labels.alert.includes("4 AGENTS AWAITING ORDERS"));
+});

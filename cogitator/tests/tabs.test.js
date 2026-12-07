@@ -112,3 +112,15 @@ test("only an inactive, unblocked tab turns its text to the foreground color on 
 test("a tab label stays within 40 characters after upper-casing", () => {
   assert.equal(Array.from(tabView(tab("t1", 1, { name: "ﬃ".repeat(40) })).label).length <= 40, true);
 });
+
+test("tabs are tab roles with a position and a selected state inside a tab list", async () => {
+  mock.spaces = [space([tab("t1", 1, { active: true }), tab("t2", 2), tab("t3", 3)])];
+  const { render } = await mount(TABS);
+  render();
+  assert.deepEqual(["t1", "t2", "t3"].map((id) => mock.roles[`tab:${id}`]), ["tab", "tab", "tab"]);
+  assert.deepEqual(["t1", "t2", "t3"].map((id) => mock.selected[`tab:${id}`]), [true, false, false]);
+  assert.deepEqual(["t1", "t2", "t3"].map((id) => mock.positions[`tab:${id}`]), [[1, 3], [2, 3], [3, 3]]);
+  assert.equal(mock.roles["tab-scroll"], "tab_list");
+  assert.equal(mock.labels["tab-scroll"], "Tabs");
+  assert.equal(mock.roles["tabs:new"], "button");
+});

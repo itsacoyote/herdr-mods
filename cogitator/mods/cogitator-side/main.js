@@ -21,7 +21,9 @@ const BRACKET = 5;
 const COLLAPSED_PX = 44;
 const ALERT_LIST_MAX = 3;
 const FOOTER_H = 36;
-const COLLAPSE_BTN = 24;
+const ICON_BTN = 28;
+const ICON_BTN_ICON = 12;
+const RAIL_COG = 14;
 const HEADER_H = 52;
 const RAIL_W = COLLAPSED_PX;
 const RAIL_GAP_H = 8;
@@ -108,6 +110,11 @@ export default class CogitatorSide extends View {
     const agentLabel = (a) => `${a.name}, ${STATUS[a.status].word.toLowerCase()}`;
 
     const small = (el, color) => el.flex_none().text_size(10).text_color(color);
+    const pressable = (el, id, label, action) =>
+      el.id(id).role("button").cursor_pointer().accessibility_label(label).on_click(() => action());
+    const iconButton = (id, label, icon, iconPx, action) =>
+      pressable(h_flex().size(ICON_BTN).flex_none().items_center().justify_center().border_1().border_color(t.border), id, label, action)
+        .child(svg(`${UI}${icon}`).size(iconPx).flex_none().text_color(t.muted));
     const warn = amber(t);
 
     const header = () =>
@@ -118,13 +125,7 @@ export default class CogitatorSide extends View {
             .child(div().font_family("Cinzel").font_weight(700).text_size(19).text_color(TONES.bright).child("HERDR"))
             .child(small(div(), t.muted).child("COGITATOR · M.42")),
         )
-        .child(
-          h_flex().id("header:new-space").size(28).flex_none().items_center().justify_center()
-            .border_1().border_color(t.border).cursor_pointer()
-            .accessibility_label("New space")
-            .on_click(() => run("space.new", {}))
-            .child(svg(`${UI}plus.svg`).size(12).text_color(t.muted)),
-        );
+        .child(iconButton("header:new-space", "New space", "plus.svg", ICON_BTN_ICON, () => run("space.new", {})));
 
     const line = () => div().h(1).bg(t.border);
     const doubleRule = () => v_flex().mx(10).flex_none().child(line()).child(div().h(2)).child(line());
@@ -136,11 +137,9 @@ export default class CogitatorSide extends View {
         .child(small(div(), t.muted).child(pad2(spaceList.length)));
 
     const spaceRow = ({ space, agents: members }) =>
-      h_flex().id(`space:${space.id}`).h(32).px(8).gap(8).items_center().flex_none()
+      pressable(h_flex().h(32).px(8).gap(8).items_center().flex_none(), `space:${space.id}`, spaceLabel(space, members), () => run("space.select", { id: space.id }))
+        .aria_selected(space.active)
         .when(space.active, (el) => el.bg(t.raised))
-        .cursor_pointer()
-        .accessibility_label(spaceLabel(space, members))
-        .on_click(() => run("space.select", { id: space.id }))
         .child(world(space.id).size(22).flex_none().text_color(t.foreground))
         .child(
           // Separate children: untrusted titles must not affect each other's text direction.
@@ -163,11 +162,9 @@ export default class CogitatorSide extends View {
       const mark = a.status === "working"
         ? blink(div(), div()).text_color(iconColor)
         : svg(`${UI}${status.icon}`).size(12).flex_none().text_color(iconColor);
-      return h_flex().id(`agent:${a.address}`).relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(8).gap(8).items_center().flex_none()
+      return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(8).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+        .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected))
-        .cursor_pointer()
-        .accessibility_label(agentLabel(a))
-        .on_click(() => run("agent.focus", { terminal: a.address }))
         .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
@@ -185,8 +182,14 @@ export default class CogitatorSide extends View {
         .child(small(div(), t.muted).min_w(0).truncate().child(caps(spaceName)))
         .child(small(div(), t.muted).min_w(0).truncate().child(caps(tab)));
 
+    const alertSummary = (list) =>
+      list.length > ALERT_LIST_MAX
+        ? [`${list.length} AGENTS AWAITING ORDERS`]
+        : list.map(({ name, space: spaceName, tab }) => `${caps(name)} · ${caps(spaceName)} TAB ${caps(tab)}`);
+    const alertText = (list) => ["AWAITING ORDERS", ...alertSummary(list)].join(". ");
+
     const alertBox = (list) =>
-      v_flex().mx(10).mb(8).p(8).gap(4).flex_none().border_1().border_color(warn)
+      v_flex().id("alert").role("status").accessibility_label(alertText(list)).mx(10).mb(8).p(8).gap(4).flex_none().border_1().border_color(warn)
         .child(
           h_flex().gap(6).items_center()
             .child(svg(`${UI}alert-triangle.svg`).size(12).flex_none().text_color(warn))
@@ -205,15 +208,11 @@ export default class CogitatorSide extends View {
         .child(small(div(), orders ? warn : t.muted).child(`${orders} ORDERS`))
         .child(div().flex_1())
         .child(
-          h_flex().id("footer:collapse").size(COLLAPSE_BTN).flex_none().items_center().justify_center()
-            .border_1().border_color(t.border).cursor_pointer()
-            .accessibility_label("Collapse sidebar")
-            .on_click(() => {
-              const px = this.currentWidth();
-              if (px !== null) localStorage.setItem(WIDE_KEY, String(px));
-              run("layout.resize", { id: SIDEBAR_ID, px: COLLAPSED_PX });
-            })
-            .child(svg(`${UI}chevron-left.svg`).size(10).text_color(t.muted)),
+          iconButton("footer:collapse", "Collapse sidebar", "chevron-left.svg", 10, () => {
+            const px = this.currentWidth();
+            if (px !== null) localStorage.setItem(WIDE_KEY, String(px));
+            run("layout.resize", { id: SIDEBAR_ID, px: COLLAPSED_PX });
+          }),
         );
 
     const railMark = (status, color) => {
@@ -227,23 +226,19 @@ export default class CogitatorSide extends View {
     };
 
     const railWorld = ({ space, agents: members }) =>
-      h_flex().id(`space:${space.id}`).relative().w(RAIL_W).h(RAIL_WORLD_H).flex_none().items_center().justify_center()
+      pressable(h_flex().relative().w(RAIL_W).h(RAIL_WORLD_H).flex_none().items_center().justify_center(), `space:${space.id}`, spaceLabel(space, members), () => run("space.select", { id: space.id }))
+        .aria_selected(space.active)
         .when(space.active, (el) => el.bg(t.raised))
-        .cursor_pointer()
         .tooltip(tooltipOf(caps(space.name), STATUS[space.status].word))
-        .accessibility_label(spaceLabel(space, members))
-        .on_click(() => run("space.select", { id: space.id }))
         .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground))
         .child(railMark(space.status, tone(STATUS[space.status].iconTone, t)));
 
     const railUnit = (a, spaceName, tabName) => {
       const color = tone(STATUS[a.status].iconTone, t);
-      return h_flex().id(`agent:${a.address}`).relative().w(RAIL_W).h(RAIL_UNIT_H).flex_none().items_center().justify_center()
+      return pressable(h_flex().relative().w(RAIL_W).h(RAIL_UNIT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+        .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
-        .cursor_pointer()
         .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
-        .accessibility_label(agentLabel(a))
-        .on_click(() => run("agent.focus", { terminal: a.address }))
         .child(unit(a.address).size(RAIL_GLYPH).flex_none().text_color(color))
         .child(railMark(a.status, color));
     };
@@ -254,10 +249,8 @@ export default class CogitatorSide extends View {
     const rail = () =>
       v_flex().w(RAIL_W).size_full().overflow_hidden().text_color(t.foreground)
         .child(
-          h_flex().id("rail:expand").w(RAIL_W).h(HEADER_H).flex_none().items_center().justify_center().cursor_pointer()
-            .accessibility_label("Expand sidebar")
-            .on_click(() => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))
-            .child(svg(`${UI}cog-mark.svg`).size(RAIL_GLYPH).flex_none().text_color(t.muted)),
+          h_flex().w(RAIL_W).h(HEADER_H).flex_none().items_center().justify_center()
+            .child(iconButton("rail:expand", "Expand sidebar", "cog-mark.svg", RAIL_COG, () => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))),
         )
         .child(
           v_flex().id("rail-rows").flex_1().min_h(0).overflow_y_scroll().children(

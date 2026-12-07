@@ -41,6 +41,9 @@ export const mount = async (modPath, props = {}) => {
     mock.svgs = [];
     mock.scrolls = [];
     mock.hovers = {};
+    mock.roles = {};
+    mock.selected = {};
+    mock.positions = {};
     return view.render(cx);
   };
   const click = (id) => {
