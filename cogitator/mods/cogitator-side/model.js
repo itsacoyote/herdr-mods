@@ -1,24 +1,10 @@
 import { statusOf } from "./status.js";
+import { displayText, cleanName, TITLE_SCAN_MAX } from "./text.js";
 
 const NAME_MAX = 40;
 export const NARROW_PX = 160;
 
 const BRAILLE_RE = /[⠀-⣿]/g;
-// Hangul fillers and variation selectors draw as nothing but are not in Cc/Cf, so a title made
-// of them would show a blank name.
-const INVISIBLE_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u115F\u1160\u3164\uFFA0\uFE00-\uFE0F]/gu;
-const MARK_STACK_RE = /(\p{M}{2})\p{M}+/gu;
-const TITLE_SCAN_MAX = 1024;
-
-// Any program in a terminal can set its title, so it is treated as untrusted text. Clipping by
-// code point keeps an emoji from splitting into a lone surrogate.
-export function displayText(value, max) {
-  if (typeof value !== "string") return null;
-  const text = value.replace(INVISIBLE_RE, (ch) => (/\s/.test(ch) ? " " : "")).replace(MARK_STACK_RE, "$1").trim().split(/\s+/).join(" ");
-  if (!text) return null;
-  const chars = Array.from(text);
-  return chars.length > max ? chars.slice(0, max).join("") : text;
-}
 
 // Agent titles lead with a status glyph, "[ ! ]" style mark or spinner; the name is the words after it.
 export function nameText(text) {
@@ -37,7 +23,7 @@ const USER_HOST_RE = /^[\w.-]+@[\w.-]+(?::.*)?$/;
 
 export function agentName(agent, tab) {
   if (tab?.named) {
-    const named = cleanTitle(tab.name, NAME_MAX);
+    const named = cleanName(tab.name, NAME_MAX);
     if (named) return named;
   }
   const title = cleanTitle(agent.title, NAME_MAX);
@@ -53,7 +39,7 @@ export function sidebarTree(spaces, agents) {
   return spaces.map((space) => ({
     space: {
       id: space.id,
-      name: cleanTitle(space.name, NAME_MAX) ?? "",
+      name: cleanName(space.name, NAME_MAX) ?? "",
       machine: space.machine ?? null,
       active: Boolean(space.active),
       status: statusOf(space.status),
@@ -68,7 +54,7 @@ export function sidebarTree(spaces, agents) {
           status: statusOf(agent.status),
           focused: Boolean(agent.focused),
           tab: agent.tab,
-          tabName: cleanTitle(tab?.name ?? agent.tab_name, NAME_MAX) ?? "",
+          tabName: cleanName(tab?.name ?? agent.tab_name, NAME_MAX) ?? "",
         };
       }),
   }));

@@ -399,3 +399,14 @@ test("collapse saves the measured width when a size event has arrived", async ()
   assert.equal(storage.getItem("wide"), "300");
   assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
 });
+
+test("a space name and a named tab keep their leading brackets", async () => {
+  load({
+    spaces: [space("s1", "[wip] api", { tabs: [{ id: "s1-tab", name: "[wip] tab", named: true }] })],
+    agents: [agent("t1", "s1", { title: "something" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("[WIP] API"), "space name");
+  assert.ok(mock.texts.includes("[WIP] TAB"), "named tab as agent name");
+});

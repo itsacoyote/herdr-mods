@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, theme, run } from "herdr";
 import { tone } from "./status.js";
-import { tabView, cleanLabel } from "./tabs.js";
+import { tabView, labelOf } from "./tabs.js";
 
 const UI = "mods/cogitator-tabs/icons/ui/";
 const CHAMFER_SVG = "mods/cogitator-tabs/chamfer.svg";
@@ -57,7 +57,7 @@ export default class CogitatorTabs extends View {
     const spaceName = () =>
       h_flex().flex_none().items_center().gap(SPACE_GAP).pr(SPACE_PAD_R)
         .child(svg(`${UI}ornament-rule.svg`).w(ORNAMENT_W).h(ORNAMENT_H).flex_none().text_color(t.border))
-        .child(div().text_size(SPACE_TEXT).text_color(t.muted).whitespace_nowrap().child(cleanLabel(space.name)));
+        .child(div().text_size(SPACE_TEXT).text_color(t.muted).whitespace_nowrap().child(labelOf(space.name)));
 
     return h_flex().size_full().items_center().bg(t.chrome).text_color(t.foreground)
       .child(

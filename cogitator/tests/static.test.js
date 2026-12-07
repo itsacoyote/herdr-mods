@@ -395,6 +395,7 @@ test("only status.js reads the blocked theme color", () => {
 
 test("the two status.js copies and the tab bar's status icons are byte-identical", () => {
   assert.ok(readFileSync(at("mods", "cogitator-tabs", "status.js")).equals(readFileSync(at("mods", "cogitator-side", "status.js"))));
+  assert.ok(readFileSync(at("mods", "cogitator-tabs", "text.js")).equals(readFileSync(at("mods", "cogitator-side", "text.js"))), "text.js copies differ");
   const tabIcons = readdirSync(at("mods", "cogitator-tabs", "icons", "ui"));
   const shared = ["status-working.svg", "status-orders.svg", "status-done.svg", "status-idle.svg", "plus.svg", "ornament-rule.svg"];
   for (const name of shared) {

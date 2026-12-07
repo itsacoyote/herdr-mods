@@ -21,7 +21,7 @@ beforeEach(() => {
 test("tabView caps the label and shows no glyph for a tab without an agent", () => {
   const view = tabView(tab("t1", 3, { name: "refactor  auth‮\n" + "x".repeat(60) }));
   assert.equal(view.glyph, null);
-  assert.equal(view.label, "REFACTOR AUTH" + "X".repeat(27));
+  assert.equal(view.label, "REFACTOR AUTH " + "X".repeat(26));
   assert.equal(Array.from(view.label).length, 40);
   assert.equal(tabView(tab("t2", 3, { name: " ​ " })).label, "3");
 });
@@ -81,4 +81,13 @@ test("the space name on the right is cleaned like a tab name", async () => {
   const { render } = await mount(TABS);
   render();
   assert.ok(mock.texts.includes("OPS BOX"));
+});
+
+test("a tab name and a space name keep their leading brackets", async () => {
+  assert.equal(tabView(tab("t1", 1, { name: "[wip] api" })).label, "[WIP] API");
+  assert.equal(tabView(tab("t2", 4, { name: "ㅤㅤ" })).label, "4");
+  mock.spaces = [space([tab("t1", 1)], { name: "[wip] api" })];
+  const { render } = await mount(TABS);
+  render();
+  assert.ok(mock.texts.includes("[WIP] API"));
 });

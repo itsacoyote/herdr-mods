@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STATUS, TONES, amber, statusOf, tone } from "../mods/cogitator-side/status.js";
+import { cleanName } from "../mods/cogitator-side/text.js";
 import { agentName, agentOrder, alerts, cleanTitle, counts, isNarrow, pad2, sidebarTree } from "../mods/cogitator-side/model.js";
 
 const theme = { foreground: "#9fe8a0", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" };
@@ -154,4 +155,16 @@ test("a very long title is cut before cleaning and still clips to the name lengt
 test("a space without a tab list does not crash the tree", () => {
   const tree = sidebarTree([{ id: "s1", name: "web", active: true, status: null }], [agent()]);
   assert.equal(tree[0].agents.length, 1);
+});
+
+test("user-chosen names keep their leading brackets and symbols", () => {
+  assert.equal(cleanName("[wip] api", 40), "[wip] api");
+  assert.equal(cleanName("⠋ spin", 40), "⠋ spin");
+  assert.equal(cleanName("ㅤㅤ", 40), null);
+  assert.equal(cleanName(42, 40), null);
+  assert.equal(cleanName("x".repeat(5_000_000), 40), "x".repeat(40));
+  const tree = sidebarTree([space({ name: "[wip] api", tabs: [tab({ name: "[wip] api", named: true })] })], [agent({ title: "something" })]);
+  assert.equal(tree[0].space.name, "[wip] api");
+  assert.equal(tree[0].agents[0].name, "[wip] api");
+  assert.equal(tree[0].agents[0].tabName, "[wip] api");
 });
