@@ -135,3 +135,23 @@ test("isNarrow is true below 160 px and false at 160", () => {
   assert.equal(pad2(3), "03");
   assert.equal(pad2(12), "12");
 });
+
+test("blank filler letters and variation selectors do not count as a name", () => {
+  assert.equal(cleanTitle("ㅤㅤﾠᅟᅠ", 40), null);
+  assert.equal(agentName(agent({ title: "ㅤㅤㅤ" }), tab()), "Claude Code");
+  assert.equal(cleanTitle("ok️", 40), "ok");
+});
+
+test("stacked combining marks are capped at two per letter", () => {
+  assert.equal(cleanTitle("a" + "́".repeat(200), 40), "á́");
+});
+
+test("a very long title is cut before cleaning and still clips to the name length", () => {
+  const name = cleanTitle("x".repeat(5_000_000), 40);
+  assert.equal(name, "x".repeat(40));
+});
+
+test("a space without a tab list does not crash the tree", () => {
+  const tree = sidebarTree([{ id: "s1", name: "web", active: true, status: null }], [agent()]);
+  assert.equal(tree[0].agents.length, 1);
+});
