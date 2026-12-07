@@ -3,7 +3,7 @@ export const ROSTER = {
   units: ["trooper", "marine", "techpriest", "servoskull", "commissar", "inquisitor", "sister", "brute"],
 };
 
-const SIZE = 8;
+const SIZE = ROSTER.worlds.length;
 
 export const machineOf = (id) => {
   const slash = id.indexOf("/");
@@ -38,11 +38,14 @@ export function parseSaved(text) {
 }
 
 // Least-used index among saved entries, lowest index on a tie. Counting saved entries
-// (not only live ones) is what makes the 9th item and stale entries wrap fairly.
-const leastUsed = (used) => {
+// (not only live ones) is what makes the 9th item and stale entries wrap fairly; indexes held
+// by live neighbours are skipped first so saved-but-idle shells cannot force a shared unit.
+const leastUsed = (used, held = new Set()) => {
   const counts = new Array(SIZE).fill(0);
   for (const i of used) counts[i]++;
-  return counts.indexOf(Math.min(...counts));
+  const free = counts.map((_, i) => i).filter((i) => !held.has(i));
+  const pool = free.length ? free : counts.map((_, i) => i);
+  return pool.reduce((best, i) => (counts[i] < counts[best] ? i : best));
 };
 
 export function assignIcons(saved, tree) {
@@ -59,14 +62,18 @@ export function assignIcons(saved, tree) {
         delete out.units[address];
       }
       const used = Object.values(out.units).filter((u) => u.space === space.id).map((u) => u.unit);
-      put(out.units, address, { space: space.id, unit: leastUsed(used) });
+      const held = new Set(
+        agents
+          .filter((a) => a.address !== address && Object.hasOwn(out.units, a.address) && out.units[a.address].space === space.id)
+          .map((a) => out.units[a.address].unit),
+      );
+      put(out.units, address, { space: space.id, unit: leastUsed(used, held) });
       changed = true;
     }
   }
   return { saved: out, changed };
 }
 
-const isReady = (machines, name) => machines.some((m) => m.name === name && m.layout === "ready");
 const hasLiveOn = (ids, name) => [...ids].some((id) => machineOf(id) === name);
 
 // A wrong prune wipes saved icons for good, so an entry is dropped only when every check holds:
@@ -82,7 +89,7 @@ export function pruneIcons(saved, live, previous, machines) {
   const spaceGone = (id, lv, name) => hasLiveOn(lv.spaces, name) && !lv.spaces.has(id);
   const drop = (id, gone) => {
     const name = machineOf(id);
-    return isReady(machines, name) && previous.ready.has(name) && gone(id, live, name) && gone(id, previous.live, name);
+    return readyNow.has(name) && previous.ready.has(name) && gone(id, live, name) && gone(id, previous.live, name);
   };
 
   const out = copy(saved);

@@ -201,3 +201,19 @@ test("assignIcons does not modify the saved value it is given", () => {
   assignIcons(start, [entry("s1", "a")]);
   assert.deepEqual(start, empty());
 });
+
+test("a newcomer avoids units held by live agents in its space even when every unit has a saved use", () => {
+  const units = { t1: 0, t2: 1, t3: 2, t4: 3, t5: 4, t6: 5, t7: 6, t8: 7, t9: 0 };
+  const saved = { worlds: { s1: 0 }, units: Object.fromEntries(Object.entries(units).map(([a, unit]) => [a, { space: "s1", unit }])) };
+  const { saved: out } = assignIcons(saved, [entry("s1", "t9", "t2", "new")]);
+  assert.equal(out.units.new.unit, 2);
+});
+
+test("a ready machine with no live spaces keeps its worlds while another machine has spaces", () => {
+  const saved = { worlds: { "vps/s1": 0, s2: 1 }, units: {} };
+  const l = live({ spaces: ["s2"], terminals: ["t1"] });
+  const prev = pruneIcons(saved, l, null, ready(null, "vps")).next;
+  const r = pruneIcons(saved, live({ spaces: ["s2"], terminals: ["t1"] }), prev, ready(null, "vps"));
+  assert.equal(r.changed, false);
+  assert.equal(r.saved.worlds["vps/s1"], 0);
+});
