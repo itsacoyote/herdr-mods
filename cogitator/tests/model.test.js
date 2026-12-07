@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STATUS, TONES, amber, statusOf, tone } from "../mods/cogitator-side/status.js";
-import { cleanName } from "../mods/cogitator-side/text.js";
+import { cleanName, shout } from "../mods/cogitator-side/text.js";
 import { agentName, agentOrder, alerts, cleanTitle, counts, isNarrow, pad2, sidebarTree } from "../mods/cogitator-side/model.js";
 
 const theme = { foreground: "#9fe8a0", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" };
@@ -181,4 +181,12 @@ test("names that draw nothing are treated as no name", () => {
   const tree = sidebarTree([space({ name: "͏", tabs: [tab({ name: "⠀", named: true })] })], [agent({ title: "something" })]);
   assert.equal(tree[0].space.name, "");
   assert.equal(tree[0].agents[0].tabName, "");
+});
+
+test("shout upper-cases without growing past the length or mark limits", () => {
+  assert.equal(shout("ab", 40), "AB");
+  assert.equal(shout(null, 40), "");
+  assert.equal(Array.from(shout("\uFB03".repeat(40), 40)).length <= 40, true);
+  const marks = Array.from(shout("\u0390\u0301\u0301", 40)).filter((ch) => /\p{M}/u.test(ch));
+  assert.equal(marks.length <= 2, true);
 });

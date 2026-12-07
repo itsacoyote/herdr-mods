@@ -108,3 +108,7 @@ test("only an inactive, unblocked tab turns its text to the foreground color on 
   assert.deepEqual(mock.hovers["tab:amber"], [["bg", THEME.raised]]);
   assert.equal(mock.hovers["tab:current"], undefined);
 });
+
+test("a tab label stays within 40 characters after upper-casing", () => {
+  assert.equal(Array.from(tabView(tab("t1", 1, { name: "ﬃ".repeat(40) })).label).length <= 40, true);
+});

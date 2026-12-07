@@ -1,7 +1,7 @@
 import { statusOf } from "./status.js";
 import { displayText, cleanName, TITLE_SCAN_MAX } from "./text.js";
 
-const NAME_MAX = 40;
+export const NAME_MAX = 40;
 export const NARROW_PX = 160;
 
 const BRAILLE_RE = /[⠀-⣿]/g;

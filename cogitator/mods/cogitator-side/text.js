@@ -21,3 +21,7 @@ export function cleanName(text, max) {
   if (typeof text !== "string") return null;
   return displayText(text.slice(0, TITLE_SCAN_MAX), max);
 }
+
+// Upper-casing can grow a name (U+FB03 becomes three letters, U+0390 gains marks), so it is
+// cleaned and clipped again afterwards.
+export const shout = (text, max) => displayText(String(text ?? "").toUpperCase(), max) ?? "";

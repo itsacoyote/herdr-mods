@@ -1,9 +1,9 @@
 import { STATUS, statusOf } from "./status.js";
-import { cleanName } from "./text.js";
+import { cleanName, shout } from "./text.js";
 
 const LABEL_MAX = 40;
 
-export const labelOf = (name) => cleanName(name, LABEL_MAX)?.toUpperCase() ?? "";
+export const labelOf = (name) => shout(cleanName(name, LABEL_MAX), LABEL_MAX);
 
 export function tabView(tab) {
   const blocked = tab.status === "blocked";

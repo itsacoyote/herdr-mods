@@ -1,7 +1,8 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX } from "./model.js";
+import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX, NAME_MAX } from "./model.js";
+import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
 import { STATUS, TONES, tone, blink, amber } from "./status.js";
 
@@ -51,6 +52,7 @@ const sidebarPx = () => {
 
 // FSI...PDI per field: untrusted names must not reorder their neighbours in a one-string tooltip.
 const isolate = (text) => `\u2068${text}\u2069`;
+const caps = (text) => shout(text, NAME_MAX);
 const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
 
 // The saved value comes from storage, so it is validated before it becomes a width.
@@ -142,7 +144,7 @@ export default class CogitatorSide extends View {
         .child(
           // Separate children: untrusted titles must not affect each other's text direction.
           h_flex().flex_1().min_w(0).gap(6).items_center()
-            .child(div().min_w(0).truncate().text_size(14).text_color(t.foreground).child(space.name.toUpperCase()))
+            .child(div().min_w(0).truncate().text_size(14).text_color(t.foreground).child(caps(space.name)))
             .when(space.machine, (el) => el.child(small(div(), t.muted).child(space.machine))),
         )
         .child(div().flex_none().text_color(t.muted).child(members.length ? pad2(members.length) : "—"));
@@ -169,7 +171,7 @@ export default class CogitatorSide extends View {
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
         .child(unit(a.address).size(22).flex_none().text_color(iconColor))
-        .child(div().min_w(0).truncate().text_color(tone(status.nameTone, t)).child(a.name.toUpperCase()))
+        .child(div().min_w(0).truncate().text_color(tone(status.nameTone, t)).child(caps(a.name)))
         .child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader))
         .child(mark)
         .child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word));
@@ -178,9 +180,9 @@ export default class CogitatorSide extends View {
     const alertLine = ({ name, space: spaceName, tab }) =>
       // Separate children: untrusted names must not affect each other's text direction.
       h_flex().gap(6).items_center().min_w(0)
-        .child(div().min_w(0).truncate().text_color(warn).child(name.toUpperCase()))
-        .child(small(div(), t.muted).min_w(0).truncate().child(spaceName.toUpperCase()))
-        .child(small(div(), t.muted).min_w(0).truncate().child(tab.toUpperCase()));
+        .child(div().min_w(0).truncate().text_color(warn).child(caps(name)))
+        .child(small(div(), t.muted).min_w(0).truncate().child(caps(spaceName)))
+        .child(small(div(), t.muted).min_w(0).truncate().child(caps(tab)));
 
     const alertBox = (list) =>
       v_flex().mx(10).mb(8).p(8).gap(4).flex_none().border_1().border_color(warn)
@@ -227,7 +229,7 @@ export default class CogitatorSide extends View {
       h_flex().id(`space:${space.id}`).relative().w(RAIL_W).h(RAIL_WORLD_H).flex_none().items_center().justify_center()
         .when(space.active, (el) => el.bg(t.raised))
         .cursor_pointer()
-        .tooltip(tooltipOf(space.name.toUpperCase(), STATUS[space.status].word))
+        .tooltip(tooltipOf(caps(space.name), STATUS[space.status].word))
         .accessibility_label(spaceLabel(space, members))
         .on_click(() => run("space.select", { id: space.id }))
         .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground))
@@ -238,7 +240,7 @@ export default class CogitatorSide extends View {
       return h_flex().id(`agent:${a.address}`).relative().w(RAIL_W).h(RAIL_UNIT_H).flex_none().items_center().justify_center()
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .cursor_pointer()
-        .tooltip(tooltipOf(a.name.toUpperCase(), STATUS[a.status].word, spaceName.toUpperCase(), tabName.toUpperCase()))
+        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
         .accessibility_label(agentLabel(a))
         .on_click(() => run("agent.focus", { terminal: a.address }))
         .child(unit(a.address).size(RAIL_GLYPH).flex_none().text_color(color))
