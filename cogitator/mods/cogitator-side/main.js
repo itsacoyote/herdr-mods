@@ -42,6 +42,7 @@ const RAIL_HALO = 12;
 const RAIL_HALO_INSET = 3;
 const ORNAMENT_W = 40;
 const ORNAMENT_H = 7;
+const LEADER_MIN_PX = 200;
 const WIDE_DEFAULT_PX = 240;
 const WIDE_MAX_PX = 1200;
 
@@ -117,11 +118,17 @@ export default class CogitatorSide extends View {
     const spaceLabel = (space, members) => `${space.name}, ${agentCount(members.length)}`;
     const agentLabel = (a) => `${a.name}, ${STATUS[a.status].word.toLowerCase()}`;
 
+    const measured = this.currentWidth();
+    const narrow = measured != null && isNarrow(measured);
+    const compact = measured != null && measured < LEADER_MIN_PX;
+    const hoverRaised = (el) => el.hover((s) => s.bg(t.raised));
+
     const small = (el, color) => el.flex_none().text_size(10).text_color(color);
     const pressable = (el, id, label, action) =>
       el.id(id).role("button").cursor_pointer().accessibility_label(label).on_click(() => action());
     const iconButton = (id, label, icon, iconPx, action) =>
-      pressable(h_flex().size(ICON_BTN).flex_none().items_center().justify_center().border_1().border_color(t.border), id, label, action)
+      hoverRaised(pressable(h_flex().size(ICON_BTN).flex_none().items_center().justify_center().border_1().border_color(t.border), id, label, action))
+        .tooltip(label)
         .child(svg(`${UI}${icon}`).size(iconPx).flex_none().text_color(t.muted));
     const warn = amber(t);
 
@@ -148,6 +155,7 @@ export default class CogitatorSide extends View {
       pressable(h_flex().h(32).px(12).gap(10).items_center().flex_none(), `space:${space.id}`, spaceLabel(space, members), () => run("space.select", { id: space.id }))
         .aria_selected(space.active)
         .when(space.active, (el) => el.bg(t.raised))
+        .when(!space.active, hoverRaised)
         .child(world(space.id).size(22).flex_none().text_color(t.foreground))
         .child(
           // Separate children: untrusted titles must not affect each other's text direction.
@@ -178,14 +186,16 @@ export default class CogitatorSide extends View {
       return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(12).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected))
+        .when(!a.focused, hoverRaised)
         .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
         .child(unit(a.address).size(22).flex_none().text_color(iconColor))
         .child(div().min_w(0).truncate().text_size(NAME_TEXT).text_color(tone(status.nameTone, t)).child(caps(a.name)))
-        .child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader))
+        .when(!compact, (el) => el.child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader)))
+        .when(compact, (el) => el.child(div().flex_1()))
         .child(mark)
-        .child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word));
+        .when(!compact, (el) => el.child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word)));
     };
 
     const alertField = (text, color) => div().text_size(ALERT_BODY).text_color(color).min_w(0).truncate().child(text);
@@ -242,30 +252,32 @@ export default class CogitatorSide extends View {
     };
 
     const railWorld = ({ space, agents: members }) =>
-      pressable(h_flex().relative().w(RAIL_W).h(RAIL_WORLD_H).flex_none().items_center().justify_center(), `space:${space.id}`, spaceLabel(space, members), () => run("space.select", { id: space.id }))
+      pressable(h_flex().relative().w_full().h(RAIL_WORLD_H).flex_none().items_center().justify_center(), `space:${space.id}`, spaceLabel(space, members), () => run("space.select", { id: space.id }))
         .aria_selected(space.active)
         .when(space.active, (el) => el.bg(t.raised))
+        .when(!space.active, hoverRaised)
         .tooltip(tooltipOf(caps(space.name), STATUS[space.status].word))
         .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground));
 
     const railUnit = (a, spaceName, tabName) => {
       const color = tone(STATUS[a.status].iconTone, t);
-      return pressable(h_flex().relative().w(RAIL_W).h(RAIL_UNIT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+      return pressable(h_flex().relative().w_full().h(RAIL_UNIT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
+        .when(!a.focused, hoverRaised)
         .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
         .child(unit(a.address).size(RAIL_GLYPH).flex_none().text_color(color))
         .child(railMark(a.status, color));
     };
 
     const ornament = () =>
-      v_flex().w(RAIL_W).h(RAIL_GAP_H).flex_none().items_center().justify_center()
+      v_flex().w_full().h(RAIL_GAP_H).flex_none().items_center().justify_center()
         .child(svg(`${UI}ornament-rule.svg`).w(ORNAMENT_W).h(ORNAMENT_H).flex_none().text_color(t.border));
 
     const rail = () =>
       v_flex().w(RAIL_W).size_full().overflow_hidden().text_color(t.foreground)
         .child(
-          h_flex().w(RAIL_W).h(HEADER_H).flex_none().items_center().justify_center()
+          h_flex().w_full().h(HEADER_H).flex_none().items_center().justify_center()
             .child(iconButton("rail:expand", "Expand sidebar", "cog-mark.svg", RAIL_COG, () => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))),
         )
         .child(doubleRule())
@@ -291,9 +303,6 @@ export default class CogitatorSide extends View {
         .child(doubleRule())
         .child(footer(counts(tree)));
     };
-
-    const measured = this.currentWidth();
-    const narrow = measured != null && isNarrow(measured);
 
     return div().id("root").size_full().on_size_change((size, cx) => {
       const width = Math.round(size.width / (settings().zoom || 1));

@@ -74,6 +74,8 @@ export default class CogitatorTabs extends View {
 
     const newButton = () =>
       h_flex().id("tabs:new").role("button").w(NEW_BTN).h(CONTENT_H).flex_none().items_center().justify_center().cursor_pointer()
+        .hover((s) => s.bg(t.raised))
+        .tooltip("New tab")
         .accessibility_label("New tab")
         .on_click(() => run("tab.new", {}))
         .child(svg(`${UI}plus.svg`).size(NEW_ICON).text_color(t.muted));

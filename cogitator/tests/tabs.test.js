@@ -187,3 +187,11 @@ test("a tab puts 9 px between its name and glyph; the bar has a 1 px bottom bord
   assert.equal(bar.calls.border_color[0], THEME.border);
   assert.equal(bar.calls.pl[0], 8);
 });
+
+test("the + button has a tooltip and turns raised on hover", async () => {
+  mock.spaces = [space([tab("t1", 1)])];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(mock.tooltips["tabs:new"], "New tab");
+  assert.deepEqual(mock.hovers["tabs:new"], [["bg", THEME.raised]]);
+});

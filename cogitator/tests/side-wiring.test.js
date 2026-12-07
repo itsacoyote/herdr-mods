@@ -614,3 +614,71 @@ test("the rail has a double rule under its header and ornament rules between spa
   assert.equal(ornaments.length, 1);
   assert.deepEqual([ornaments[0].w, ornaments[0].h], [40, 7]);
 });
+
+test("rail cells, header and ornaments fill the rail width", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  for (const id of ["space:s1", "agent:t1"]) assert.ok(byId(id).calls.w_full, `${id} is not full width`);
+  assert.ok(parentOf(byId("rail:expand")).calls.w_full, "header");
+  const ornament = mock.svgBoxes.find((b) => b.path.endsWith("ornament-rule.svg"));
+  assert.ok(parentOf(ornament).calls.w_full, "ornament");
+});
+
+test("between 160 and 200 px the wide rows drop the leader and the status word but keep the glyph", async () => {
+  const rows = { spaces: [space("s1", "alpha")], agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "blocked" })] };
+  mock.layout = sidebarLayout(240);
+  load(rows);
+  const { render, text, cx } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("DONE") && mock.texts.includes("ORDERS"));
+  assert.ok(mock.els.some((e) => e.calls.border_dashed), "no leader at 240");
+
+  mock.onSize({ width: 199 }, cx);
+  render();
+  assert.ok(!mock.texts.includes("DONE") && !mock.texts.includes("ORDERS"), "status word at 199");
+  assert.ok(!mock.els.some((e) => e.calls.border_dashed), "leader at 199");
+  assert.ok(mock.svgs.some((p) => p.endsWith("status-done.svg")) && mock.svgs.some((p) => p.endsWith("status-orders.svg")), "glyph lost");
+  assert.match(text(), /ALPHA/);
+
+  mock.onSize({ width: 200 }, cx);
+  render();
+  assert.ok(mock.texts.includes("DONE"), "no word at 200");
+});
+
+test("rows and cells that are not selected turn raised on hover; selected ones do not", async () => {
+  load({
+    spaces: [space("s1", "alpha", { active: true }), space("s2", "beta")],
+    agents: [agent("t1", "s1", { focused: true }), agent("t2", "s1")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  const raised = [["bg", THEME.raised]];
+  assert.equal(mock.hovers["space:s1"], undefined);
+  assert.deepEqual(mock.hovers["space:s2"], raised);
+  assert.equal(mock.hovers["agent:t1"], undefined);
+  assert.deepEqual(mock.hovers["agent:t2"], raised);
+
+  narrow();
+  mock.spaces[0].active = true;
+  mock.agents[0].focused = true;
+  render();
+  assert.equal(mock.hovers["space:s1"], undefined);
+  assert.deepEqual(mock.hovers["space:s2"], raised);
+  assert.equal(mock.hovers["agent:t1"], undefined);
+  assert.deepEqual(mock.hovers["agent:t2"], raised);
+});
+
+test("the icon buttons turn raised on hover and have a tooltip", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  for (const [id, tip] of [["header:new-space", "New space"], ["footer:collapse", "Collapse sidebar"]]) {
+    assert.deepEqual(mock.hovers[id], [["bg", THEME.raised]], id);
+    assert.equal(mock.tooltips[id], tip);
+  }
+  narrow();
+  render();
+  assert.deepEqual(mock.hovers["rail:expand"], [["bg", THEME.raised]]);
+  assert.equal(mock.tooltips["rail:expand"], "Expand sidebar");
+});
