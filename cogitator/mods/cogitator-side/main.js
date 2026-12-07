@@ -145,7 +145,7 @@ export default class CogitatorSide extends View {
           // Separate children: untrusted titles must not affect each other's text direction.
           h_flex().flex_1().min_w(0).gap(6).items_center()
             .child(div().min_w(0).truncate().text_size(14).text_color(t.foreground).child(caps(space.name)))
-            .when(space.machine, (el) => el.child(small(div(), t.muted).child(space.machine))),
+            .when(space.machine, (el) => el.child(small(div(), t.muted).min_w(0).truncate().child(space.machine))),
         )
         .child(div().flex_none().text_color(t.muted).child(members.length ? pad2(members.length) : "—"));
 

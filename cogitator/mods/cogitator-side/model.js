@@ -40,7 +40,7 @@ export function sidebarTree(spaces, agents) {
     space: {
       id: space.id,
       name: cleanName(space.name, NAME_MAX) ?? "",
-      machine: space.machine ?? null,
+      machine: cleanName(space.machine, NAME_MAX),
       active: Boolean(space.active),
       status: statusOf(space.status),
     },

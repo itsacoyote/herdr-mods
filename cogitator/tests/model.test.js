@@ -190,3 +190,9 @@ test("shout upper-cases without growing past the length or mark limits", () => {
   const marks = Array.from(shout("\u0390\u0301\u0301", 40)).filter((ch) => /\p{M}/u.test(ch));
   assert.equal(marks.length <= 2, true);
 });
+
+test("a machine name is cleaned and capped like other names", () => {
+  const [node] = sidebarTree([space({ machine: "‮box" + "m".repeat(100) })], []);
+  assert.equal(node.space.machine, "box" + "m".repeat(37));
+  assert.equal(sidebarTree([space({})], [])[0].space.machine, null);
+});
