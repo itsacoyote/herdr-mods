@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STATUS, TONES, amber, statusOf, tone } from "../mods/cogitator-side/status.js";
+import { STATUS, TONES, BLINK_RAIL, amber, blink, statusOf, tone } from "../mods/cogitator-side/status.js";
 import { cleanName, shout } from "../mods/cogitator-side/text.js";
 import { agentName, agentOrder, alerts, cleanTitle, counts, isNarrow, pad2, sidebarTree } from "../mods/cogitator-side/model.js";
 
@@ -195,4 +195,15 @@ test("a machine name is cleaned and capped like other names", () => {
   const [node] = sidebarTree([space({ machine: "‮box" + "m".repeat(100) })], []);
   assert.equal(node.space.machine, "box" + "m".repeat(37));
   assert.equal(sidebarTree([space({})], [])[0].space.machine, null);
+});
+
+test("blink pins a 6x12 box by default and takes a size for the rail's 3x7 mark", () => {
+  const calls = [];
+  const el = () => new Proxy({}, { get: (_t, key) => (...args) => { calls.push([key, ...args]); return el(); } });
+  blink(el(), el());
+  assert.deepEqual(calls.filter(([k]) => k === "w" || k === "h"), [["w", 6], ["h", 12]]);
+  calls.length = 0;
+  blink(el(), el(), BLINK_RAIL);
+  assert.deepEqual(calls.filter(([k]) => k === "w" || k === "h"), [["w", 3], ["h", 7]]);
+  assert.deepEqual(BLINK_RAIL, [3, 7]);
 });

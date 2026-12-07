@@ -169,3 +169,10 @@ test("a space with no active tab scrolls nothing", async () => {
   render();
   assert.deepEqual(mock.scrollTo, []);
 });
+
+test("an active blocked tab keeps amber text and an amber top line", () => {
+  const view = tabView(tab("t1", 1, { status: "blocked", active: true }));
+  assert.equal(view.textTone, "amber");
+  assert.equal(view.lineTone, "amber");
+  assert.equal(tabView(tab("t2", 2, { active: true })).textTone, "bright");
+});

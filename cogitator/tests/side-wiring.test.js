@@ -522,3 +522,35 @@ test("an alert line is separate fields: name, a dot, space, TAB, tab", async () 
   const body = mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
   assert.deepEqual(body.slice(0, 5), ["REFACTOR", "·", "FORGE", "TAB", "FORGE"]);
 });
+
+test("a working agent's blinking cursor is tinted accent in the wide row", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  // The WORKING word is the first accent; the cursor is the second.
+  assert.equal(mock.textColors.filter((c) => c === THEME.accent).length, 2);
+});
+
+test("a working unit's blinking cursor is tinted accent in the rail", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  assert.ok(mock.textColors.includes(THEME.accent));
+});
+
+test("rail world cells carry no corner mark, whatever the space status", async () => {
+  mock.layout = sidebarLayout(44);
+  load({
+    spaces: [withTab("s1", "forge", { status: "blocked" }), withTab("s2", "beta", { status: "done" }), withTab("s3", "gamma", { status: "working" })],
+    agents: [],
+  });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  assert.ok(!mock.svgs.some((p) => p.includes("rail-mark")), "a world has a mark");
+  assert.ok(!mock.texts.includes("▌"), "a world blinks");
+  assert.ok(!mock.textColors.includes(THEME.blocked));
+});

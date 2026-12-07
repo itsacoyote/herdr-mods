@@ -21,8 +21,12 @@ export function tone(name, theme) {
   return theme[name];
 }
 
+export const BLINK_WIDE = [6, 12];
+export const BLINK_RAIL = [3, 7];
+const BLINK_TEXT = 11;
+
 // The only animated element. The fixed box and pinned size keep the glyph swap from shifting the
 // row; JetBrains Mono because the UI font has no U+258C. Elements are passed in so this file never
 // imports gpui-kit: model.test.js loads it without the stub loader.
-export const blink = (box, cursor) =>
-  box.w(6).h(12).flex_none().text_size(11).font_family("JetBrains Mono").child(cursor.frames(["▌", " "], 530));
+export const blink = (box, cursor, [w, h] = BLINK_WIDE) =>
+  box.w(w).h(h).flex_none().text_size((BLINK_TEXT * h) / BLINK_WIDE[1]).font_family("JetBrains Mono").child(cursor.frames(["▌", " "], 530));

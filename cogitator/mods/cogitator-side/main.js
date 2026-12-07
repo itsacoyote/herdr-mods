@@ -4,7 +4,7 @@ import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrde
 import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX, NAME_MAX } from "./model.js";
 import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
-import { STATUS, TONES, tone, blink, amber } from "./status.js";
+import { STATUS, TONES, BLINK_RAIL, tone, blink, amber } from "./status.js";
 
 const GLYPH = "mods/cogitator-side/icons/glyph/";
 const UI = "mods/cogitator-side/icons/ui/";
@@ -166,7 +166,7 @@ export default class CogitatorSide extends View {
       const iconColor = tone(status.iconTone, t);
       const mark = glyphCell(
         a.status === "working"
-          ? blink(div(), div()).text_color(iconColor)
+          ? blink(div(), div()).text_color(t.accent)
           : svg(`${UI}${status.icon}`).w(status.size[0]).h(status.size[1]).flex_none().text_color(iconColor),
       );
       return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(8).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
@@ -228,7 +228,7 @@ export default class CogitatorSide extends View {
     const railMark = (status, color) => {
       const { railMark: file, railSize } = STATUS[status];
       const glyph = status === "working"
-        ? blink(div(), div()).text_color(color)
+        ? blink(div(), div(), BLINK_RAIL).text_color(t.accent)
         : file && svg(`${UI}${file}`).w(railSize[0]).h(railSize[1]).flex_none().text_color(color);
       if (!glyph) return null;
       return div().absolute().top(RAIL_HALO_INSET).right(RAIL_HALO_INSET).size(RAIL_HALO).flex_none()
@@ -240,8 +240,7 @@ export default class CogitatorSide extends View {
         .aria_selected(space.active)
         .when(space.active, (el) => el.bg(t.raised))
         .tooltip(tooltipOf(caps(space.name), STATUS[space.status].word))
-        .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground))
-        .child(railMark(space.status, tone(STATUS[space.status].iconTone, t)));
+        .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground));
 
     const railUnit = (a, spaceName, tabName) => {
       const color = tone(STATUS[a.status].iconTone, t);

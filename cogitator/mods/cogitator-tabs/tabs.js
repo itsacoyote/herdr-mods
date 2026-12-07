@@ -13,7 +13,7 @@ export function tabView(tab) {
     label,
     ariaLabel: status ? `${label}, ${status.word.toLowerCase()}` : label,
     glyph: status && { icon: status.icon, size: status.size, tone: status.iconTone },
-    textTone: tab.active ? "bright" : blocked ? "amber" : "muted",
+    textTone: blocked ? "amber" : tab.active ? "bright" : "muted",
     lineTone: blocked ? "amber" : "accent",
     fill: tab.active ? "selected" : null,
   };
