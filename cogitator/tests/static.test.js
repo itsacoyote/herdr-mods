@@ -403,3 +403,8 @@ test("the two status.js copies and the tab bar's status icons are byte-identical
   }
   assert.deepEqual(tabIcons.sort(), shared.sort());
 });
+
+test("text.js writes its invisible characters as escapes", () => {
+  const source = readFileSync(at("mods", "cogitator-side", "text.js"), "utf8");
+  assert.match(source, /^[\x00-\x7f]*$/);
+});

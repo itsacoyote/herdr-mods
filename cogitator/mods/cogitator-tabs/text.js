@@ -1,6 +1,6 @@
 // Hangul fillers and variation selectors draw as nothing but are not in Cc/Cf, so a title made
 // of them would show a blank name.
-const INVISIBLE_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}ᅟᅠㅤﾠ︀-️]/gu;
+const INVISIBLE_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u115F\u1160\u3164\uFFA0\uFE00-\uFE0F]/gu;
 const MARK_STACK_RE = /(\p{M}{2})\p{M}+/gu;
 export const TITLE_SCAN_MAX = 1024;
 
