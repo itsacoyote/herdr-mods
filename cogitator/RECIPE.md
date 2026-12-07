@@ -9,20 +9,21 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
   - A header with a cog picture, the word `HERDR` in Cinzel Bold, the line `COGITATOR · M.42` and a `+` button.
   - A double rule, then a row with the label `SPACES` and the number of spaces as two digits.
   - One row per space, in Herdr's order: a planet picture, the space name in capitals, and the number of agents as two digits (a dash when there are none). The active space has the `raised` fill. A space on another machine also shows the machine name.
-  - Under each space, one row per agent: a unit picture, the agent's name in capitals, a dashed line, a status mark and a status word. The focused agent has the `selected` fill and small corner brackets.
+  - Under each space, one row per agent: a unit picture, the agent's name in capitals, a dashed line, a status mark and a status word. The focused agent has the `selected` fill and small corner brackets. Below 200px the dashed line and the status word are dropped so names keep room; the status mark stays.
   - With no spaces, the text `NO SIGNAL`.
-  - An alert box titled `AWAITING ORDERS`, only while an agent is blocked. It lists up to 3 agents with their space and tab. With 4 or more it shows `<n> AGENTS AWAITING ORDERS`.
-  - A footer with `<n> WORKING`, `<n> ORDERS` and a collapse button.
-- Status words: `WORKING`, `ORDERS` (blocked), `DONE`, `STANDBY` (idle). Blocked rows use the amber color. Amber is used for nothing else.
-- Below 160px the sidebar is a rail. It shows a cog button at the top, then one planet picture per space and one unit picture per agent, with no text. A space or unit has a small corner mark: a check for done, an orders mark for blocked, a blinking cursor for working, none for idle. A unit's tooltip shows name, status, space and tab; a planet's shows the space name and status.
-- Tab bar, 30px tall, above the panes. One tab per tab of the active space, then a `+` button. The space name sits at the right end, in capitals.
+  - An alert box titled `AWAITING ORDERS`, only while an agent is blocked. It lists up to 3 agents, each as agent name, a dot, space name, `TAB` and tab name. With 4 or more it shows `<n> AGENTS AWAITING ORDERS`.
+  - A double rule, then a footer with `<n> WORKING`, `<n> ORDERS` and a collapse button.
+- Status words: `WORKING`, `ORDERS` (blocked), `DONE`, `STANDBY` (idle). Blocked rows use the amber color. Amber is used for nothing else. The blinking cursor of a working agent uses the accent color. Each status mark is drawn at its own size, centred in a 10 by 14 cell.
+- Below 160px the sidebar is a rail. It shows a cog in a 28px bordered button at the top with a double rule under it, then one planet picture per space and one unit picture per agent, with no text, and a small ornament rule between spaces. Only a unit has a corner mark: a check for done, an orders mark for blocked, a small blinking cursor for working, none for idle. A planet has no mark. A unit's tooltip shows name, status, space and tab; a planet's shows the space name and status.
+- Tab bar, 30px tall with a 1px bottom border, above the panes. One tab per tab of the active space, then a `+` button. The space name sits at the right end, in capitals. When the tabs do not fit, the row scrolls sideways and the active tab is scrolled into view. A tab label is cut at 170px.
   - A tab shows its name in capitals, or its position number when it has no name. A tab with an agent also shows the status glyph.
-  - The active tab has the `selected` fill and a 2px line at its top in the accent color (amber when blocked).
+  - The active tab has the `selected` fill and a 2px line at its top in the accent color (amber when blocked). A blocked tab keeps amber text, active or not.
   - The active or hovered tab shows a small chamfer at its top right.
 - The panes use Herdr's shipped pane header (`pane`). The focused pane has a 1px accent border.
 
 ## How it behaves
 
+- Rows, rail cells, tabs and icon buttons are real buttons for a screen reader: each has a role and a label, and a selected state where it applies. The tabs form a tab list, and the alert box is a status region. The four icon buttons (new space, collapse, expand, new tab) show a tooltip and turn `raised` on hover, as do rows and cells that are not selected.
 - Every row and tab answers to a click: a space row selects the space, an agent row focuses that agent's terminal, a tab selects the tab, the `+` in the header makes a new space and the `+` in the tab bar makes a new tab.
 - The collapse button saves the current sidebar width and shrinks the sidebar to 44px. The cog in the rail restores the saved width, or 240px if none was saved. Dragging the sidebar edge below 160px also shows the rail.
 - Each space gets a planet and each agent a unit from a set of 8 each. A new item takes the picture that fewer items use, the lowest number first. After 8, pictures repeat. Agents that are live in the same space get different units while one is free. The choice is stored and kept after a restart. Closing a space or agent removes its entry, after two agreeing checks and only for a machine that is ready.
