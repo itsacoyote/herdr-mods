@@ -43,8 +43,37 @@ test("a blocked tab is amber and its top line is amber when active", () => {
   mock.spaces = [space([tab("t1", 1, { status: "blocked" })])];
   return mount(TABS).then(({ render }) => {
     render();
-    assert.ok(mock.textColors.includes(AMBER), "no amber label");
+    assert.equal(byId("tab:t1").calls.text_color[0], AMBER, "no amber label");
   });
+});
+
+const topLine = (id) => byId(id).kids.find((k) => k.calls.absolute && k.calls.h?.[0] === 2);
+
+test("the active tab draws a 2 px top line in accent, amber when blocked; inactive tabs draw none", async () => {
+  mock.spaces = [space([
+    tab("cur", 1, { active: true }),
+    tab("idle", 2),
+    tab("amber", 3, { status: "blocked" }),
+  ])];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(topLine("tab:cur").calls.bg[0], THEME.accent);
+  assert.equal(topLine("tab:idle"), undefined);
+  assert.equal(topLine("tab:amber"), undefined);
+
+  mock.spaces = [space([tab("cur", 1, { active: true, status: "blocked" }), tab("idle", 2)])];
+  render();
+  assert.equal(topLine("tab:cur").calls.bg[0], AMBER);
+  assert.equal(topLine("tab:idle"), undefined);
+});
+
+test("a blocked tab's own text colour is amber, active or not", async () => {
+  mock.spaces = [space([tab("a", 1, { status: "blocked" }), tab("b", 2, { status: "blocked", active: true }), tab("c", 3)])];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(byId("tab:a").calls.text_color[0], AMBER);
+  assert.equal(byId("tab:b").calls.text_color[0], AMBER);
+  assert.notEqual(byId("tab:c").calls.text_color[0], AMBER);
 });
 
 test("clicking a tab runs tab.select with its id", async () => {
