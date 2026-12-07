@@ -282,7 +282,7 @@ export default class CogitatorSide extends View {
     const narrow = measured != null && isNarrow(measured);
 
     return div().id("root").size_full().on_size_change((size, cx) => {
-      const width = size.width / (settings().zoom || 1);
+      const width = Math.round(size.width / (settings().zoom || 1));
       if (width === this.width) return;
       this.width = width;
       cx.notify();

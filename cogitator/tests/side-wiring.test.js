@@ -421,3 +421,14 @@ test("the wide row list and the rail list scroll", async () => {
   render();
   assert.deepEqual(mock.scrolls, ["rail-rows"]);
 });
+
+test("a fractional zoomed width is rounded before it picks wide or narrow", async () => {
+  mock.layout = sidebarLayout(44);
+  mock.settings = { zoom: 1.2000000476837158 };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, text, cx } = await mount(SIDE);
+  render();
+  mock.onSize({ width: 192 }, cx);
+  render();
+  assert.match(text(), /ALPHA/);
+});
