@@ -1,7 +1,7 @@
 import { statusOf } from "./status.js";
 
 const NAME_MAX = 40;
-const NARROW_PX = 160;
+export const NARROW_PX = 160;
 
 const BRAILLE_RE = /[⠀-⣿]/g;
 // Hangul fillers and variation selectors draw as nothing but are not in Cc/Cf, so a title made

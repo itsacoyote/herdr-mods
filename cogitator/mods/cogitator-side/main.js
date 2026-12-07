@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow } from "./model.js";
+import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX } from "./model.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
 import { STATUS, TONES, tone, blink, amber } from "./status.js";
 
@@ -21,7 +21,9 @@ const COLLAPSED_PX = 44;
 const ALERT_LIST_MAX = 3;
 const FOOTER_H = 36;
 const COLLAPSE_BTN = 24;
-const RAIL_W = 44;
+const HEADER_H = 52;
+const RAIL_W = COLLAPSED_PX;
+const RAIL_GAP_H = 8;
 const RAIL_WORLD_H = 32;
 const RAIL_UNIT_H = 30;
 const RAIL_GLYPH = 22;
@@ -30,7 +32,6 @@ const RAIL_HALO = 12;
 const RAIL_HALO_INSET = 3;
 const RAIL_RULE_W = 28;
 const WIDE_DEFAULT_PX = 240;
-const WIDE_MIN_PX = 160;
 
 const findNode = (node, id) => {
   if (!node || typeof node !== "object") return null;
@@ -55,7 +56,7 @@ const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
 // The saved value comes from storage, so it is validated before it becomes a width.
 const savedWide = () => {
   const px = Number(localStorage.getItem(WIDE_KEY));
-  return Number.isFinite(px) && px >= WIDE_MIN_PX ? px : WIDE_DEFAULT_PX;
+  return Number.isFinite(px) && px >= NARROW_PX ? px : WIDE_DEFAULT_PX;
 };
 
 export default class CogitatorSide extends View {
@@ -107,7 +108,7 @@ export default class CogitatorSide extends View {
     const warn = amber(t);
 
     const header = () =>
-      h_flex().h(52).px(14).gap(10).items_center().flex_none()
+      h_flex().h(HEADER_H).px(14).gap(10).items_center().flex_none()
         .child(svg(`${UI}cog-mark.svg`).size(22).flex_none().text_color(t.muted))
         .child(
           v_flex().flex_1().min_w(0)
@@ -245,12 +246,12 @@ export default class CogitatorSide extends View {
     };
 
     const ornament = () =>
-      v_flex().w(RAIL_W).h(8).flex_none().items_center().justify_center().child(div().w(RAIL_RULE_W).h(1).bg(t.border));
+      v_flex().w(RAIL_W).h(RAIL_GAP_H).flex_none().items_center().justify_center().child(div().w(RAIL_RULE_W).h(1).bg(t.border));
 
     const rail = () =>
       v_flex().w(RAIL_W).size_full().overflow_hidden().text_color(t.foreground)
         .child(
-          h_flex().id("rail:expand").w(RAIL_W).h(52).flex_none().items_center().justify_center().cursor_pointer()
+          h_flex().id("rail:expand").w(RAIL_W).h(HEADER_H).flex_none().items_center().justify_center().cursor_pointer()
             .accessibility_label("Expand sidebar")
             .on_click(() => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))
             .child(svg(`${UI}cog-mark.svg`).size(RAIL_GLYPH).flex_none().text_color(t.muted)),
@@ -281,7 +282,9 @@ export default class CogitatorSide extends View {
     const narrow = measured != null && isNarrow(measured);
 
     return div().id("root").size_full().on_size_change((size, cx) => {
-      this.width = size.width / (settings().zoom || 1);
+      const width = size.width / (settings().zoom || 1);
+      if (width === this.width) return;
+      this.width = width;
       cx.notify();
     }).child(narrow ? rail() : wide());
   }
