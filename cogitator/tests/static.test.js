@@ -36,7 +36,7 @@ test("the theme sets every color as #rrggbb and 16 ansi colors", () => {
   for (const key of ["background", "foreground", "selection", "cursor"]) assert.match(theme[key], HEX, key);
   assert.equal(theme.ansi.length, 16);
   theme.ansi.forEach((c, i) => assert.match(c, HEX, `ansi[${i}]`));
-  const names = ["chrome", "raised", "selected", "border", "accent", "muted", "dim", "blocked", "working", "done", "idle"];
+  const names = ["foreground", "chrome", "raised", "selected", "border", "accent", "muted", "dim", "blocked", "working", "done", "idle"];
   for (const n of names) assert.match(theme.colors[n], HEX, `colors.${n}`);
 });
 
@@ -51,7 +51,7 @@ function contrast(a, b) {
 
 test("every chrome text tone is at least 4.5:1 on chrome, raised and selected", () => {
   // "bright" is a design tone with no theme key; its value is fixed by the handoff.
-  const tones = { foreground: theme.foreground, bright: "#c8f7c4", accent: theme.colors.accent, muted: theme.colors.muted, dim: theme.colors.dim, blocked: theme.colors.blocked };
+  const tones = { foreground: theme.colors.foreground, bright: "#c8f7c4", accent: theme.colors.accent, muted: theme.colors.muted, dim: theme.colors.dim, blocked: theme.colors.blocked };
   for (const [tone, fg] of Object.entries(tones)) {
     for (const ground of ["chrome", "raised", "selected"]) {
       const ratio = contrast(fg, theme.colors[ground]);
@@ -342,4 +342,9 @@ test("the layout sets no terminal font and no keys.json ships", () => {
   assert.equal("font" in l, false);
   assert.equal("titlebar" in l, false);
   assert.equal(existsSync(at("keys.json")), false);
+});
+
+test("chrome text color matches the terminal foreground", () => {
+  // Herdr derives chrome text from colors.foreground, not the top-level foreground.
+  assert.equal(theme.colors.foreground, theme.foreground);
 });

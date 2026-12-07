@@ -38,7 +38,7 @@ export default class CogitatorSide extends View {
       .child(row(dim))
       .child(row(amber))
       .child(h_flex().gap(4).children(STATUS.map((s) => svg(`${ICONS}/ui/status-${s}.svg`).size(22).flex_none().text_color(t.foreground))))
-      .child(div().font_family("Cinzel").font_weight(600).text_size(18).child("HERDR"))
+      .child(div().font_family("Cinzel").font_weight(700).text_size(18).child("HERDR"))
       .child(div().child("Share Tech Mono 0123 [wght]"))
       .child(h_flex().gap(8).items_center()
         .child(div().w(6).h(12).flex_none().font_family("JetBrains Mono").child(div().frames(["▌", " "], 530)))
