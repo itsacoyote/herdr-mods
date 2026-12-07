@@ -38,6 +38,7 @@ export const mount = async (modPath, props = {}) => {
     mock.tooltips = {};
     mock.labels = {};
     mock.texts = [];
+    mock.svgs = [];
     return view.render(cx);
   };
   const click = (id) => {

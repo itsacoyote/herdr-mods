@@ -31,7 +31,7 @@ const element = () => {
 
 export class View {}
 export const div = () => element();
-export const svg = () => element();
+export const svg = (path) => { mock.svgs.push(path); return element(); };
 export const image = () => element();
 export const h_flex = () => element();
 export const v_flex = () => element();

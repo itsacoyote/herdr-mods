@@ -348,3 +348,27 @@ test("chrome text color matches the terminal foreground", () => {
   // Herdr derives chrome text from colors.foreground, not the top-level foreground.
   assert.equal(theme.colors.foreground, theme.foreground);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Req 35: a mod runs a command only on a user click.
+
+function runCallsOutsideClick(src) {
+  const toks = tokenize(src);
+  const stack = [];
+  const bad = [];
+  toks.forEach((tok, i) => {
+    if (isP(tok, "(")) stack.push(isId(toks[i - 1], "on_click"));
+    else if (isP(tok, ")")) stack.pop();
+    else if (isId(tok, "run") && isP(toks[i + 1], "(") && !isP(toks[i - 1], ".") && !isId(toks[i - 1], "function") && !stack.some(Boolean)) bad.push(i);
+  });
+  return bad.length;
+}
+
+test("run is only called inside an on_click handler", () => {
+  assert.equal(runCallsOutsideClick(`el.on_click(() => run("a", {}));`), 0);
+  assert.equal(runCallsOutsideClick(`el.on_click(() => { if (x) run("a"); });`), 0);
+  assert.equal(runCallsOutsideClick(`render() { run("a"); }`), 1);
+  assert.equal(runCallsOutsideClick(`el.on_click(() => 1); run("a");`), 1);
+  const problems = modFiles.filter((f) => f.endsWith(".js") && runCallsOutsideClick(readFileSync(f, "utf8")) > 0).map(rel);
+  assert.deepEqual(problems, []);
+});

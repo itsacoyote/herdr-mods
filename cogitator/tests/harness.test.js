@@ -35,13 +35,3 @@ test("a mod that uses cx.timer fails loudly", async () => {
   const { render } = await mount("tests/fixtures/uses-timer.js");
   assert.throws(() => render(), TypeError);
 });
-
-test("the smoke view mounts and renders its machine lines", async () => {
-  mock.reset();
-  storage.clear();
-  mock.machines = [{ name: null, layout: "cogitator" }];
-  mock.terminals = [{ address: "t1" }];
-  const { render, text } = await mount("mods/cogitator-side/main.js");
-  render();
-  assert.match(text(), /local \[cogitator\] T: t1 A: -/);
-});

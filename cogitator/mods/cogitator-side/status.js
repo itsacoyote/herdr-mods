@@ -19,3 +19,9 @@ export function tone(name, theme) {
   if (Object.hasOwn(TONES, name)) return TONES[name];
   return theme.colors[name];
 }
+
+// The only animated element. The box is fixed so the glyph swap cannot shift the row, and the
+// frames step hard (a fade was rejected on the live check). JetBrains Mono is used because the
+// UI font has no U+258C.
+export const blink = (box, cursor) =>
+  box.w(6).h(12).flex_none().font_family("JetBrains Mono").child(cursor.frames(["▌", " "], 530));
