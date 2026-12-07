@@ -1,8 +1,12 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { mount, mock, storage, byId, byText, parentOf } from "./load.js";
 
 const SIDE = "mods/cogitator-side/main.js";
+const TABS = "mods/cogitator-tabs/main.js";
+const itemRoot = fileURLToPath(new URL("..", import.meta.url));
 // theme() is flat at runtime (herdr.d.ts); only themes/*.json nests colors.
 const THEME = {
   foreground: "#9fe8a0", chrome: "#0c150e", raised: "#142318", selected: "#1a2e1f", border: "#2a4730",
@@ -395,6 +399,9 @@ test("the rail cog restores the saved wide width or 240", async () => {
   assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 1200 }]);
 });
 
+const boxOf = (file) => mock.svgBoxes.find((b) => b.path.endsWith(file));
+const glyphBoxIn = (id) => byId(id).kids.find((k) => k.path?.includes("/glyph/"));
+
 test("idle units have no corner mark and blocked units have an amber mark", async () => {
   mock.layout = sidebarLayout(44);
   load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "idle" })] });
@@ -409,7 +416,8 @@ test("idle units have no corner mark and blocked units have an amber mark", asyn
   mock.textColors = [];
   render();
   assert.ok(mock.svgs.some((p) => p.endsWith("rail-mark-orders.svg")));
-  assert.ok(mock.textColors.includes(THEME.blocked));
+  assert.equal(glyphBoxIn("agent:t1").calls.text_color[0], THEME.blocked);
+  assert.equal(boxOf("rail-mark-orders.svg").calls.text_color[0], THEME.blocked);
 });
 
 test("done units get a check mark and working units blink", async () => {
@@ -540,8 +548,6 @@ test("each wide status colours its unit, name and word per the status table", as
     assert.equal(unitBox.calls.text_color[0], unitColor, `${status} unit`);
   }
 });
-
-const boxOf = (file) => mock.svgBoxes.find((b) => b.path.endsWith(file));
 
 test("each wide status glyph is drawn at its own size", async () => {
   load({
@@ -737,4 +743,68 @@ test("the active space and the focused agent say so in their labels", async () =
   render();
   assert.equal(mock.labels["space:s1"], "alpha, 1 agent, active");
   assert.equal(mock.labels["agent:t1"], "refactor, standby, focused");
+});
+
+const everyStatus = ["working", "blocked", "done", "idle"].map((status, i) => agent(`t${i}`, "s1", { status, title: status }));
+
+test("every svg path a render draws exists in the item folder", async () => {
+  const drawn = new Set();
+  const collect = () => mock.svgs.forEach((p) => drawn.add(p));
+  const remote = space("s2", "far", { machine: "box" });
+  const spaces = [withTab("s1", "forge", { status: "blocked" }), remote];
+
+  mock.layout = sidebarLayout(240);
+  load({ spaces, agents: everyStatus });
+  const side = await mount(SIDE);
+  side.render();
+  collect();
+
+  mock.layout = sidebarLayout(44);
+  side.render();
+  collect();
+
+  const tabList = everyStatus.map((a, i) => ({ id: `tb${i}`, index: i, name: a.title, named: true, active: i === 0, status: a.status }));
+  mock.spaces = [space("s1", "forge", { active: true, tabs: tabList })];
+  const tabs = await mount(TABS);
+  tabs.render();
+  collect();
+
+  assert.ok(drawn.size > 10, "too few svgs drawn to prove anything");
+  for (const path of drawn) assert.ok(existsSync(`${itemRoot}${path}`), `${path} is missing`);
+});
+
+test("the footer ORDERS count is amber only while an agent is blocked", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(byText("0 ORDERS").calls.text_color[0], THEME.muted);
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1")] });
+  render();
+  assert.equal(byText("1 ORDERS").calls.text_color[0], THEME.blocked);
+});
+
+test("the last agent's tree line stops at mid-row", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1"), agent("t2", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  const stem = (id) => byId(id).kids.find((k) => k.w === 1 && k.calls.absolute && k.calls.top?.[0] === 0);
+  assert.equal(stem("agent:t1").h, 30);
+  assert.equal(stem("agent:t2").h, 15);
+});
+
+test("the alert box border and triangle are amber", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(byId("alert").calls.border_color[0], THEME.blocked);
+  assert.equal(boxOf("alert-triangle.svg").calls.text_color[0], THEME.blocked);
+});
+
+test("the HERDR wordmark is Cinzel at weight 700", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  const mark = byText("HERDR");
+  assert.equal(mark.calls.font_family[0], "Cinzel");
+  assert.equal(mark.calls.font_weight[0], 700);
 });

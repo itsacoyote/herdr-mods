@@ -207,3 +207,16 @@ test("blink pins a 6x12 box by default and takes a size for the rail's 3x7 mark"
   assert.deepEqual(calls.filter(([k]) => k === "w" || k === "h"), [["w", 3], ["h", 7]]);
   assert.deepEqual(BLINK_RAIL, [3, 7]);
 });
+
+test("blink swaps ▌ and a space every 530 ms in JetBrains Mono", () => {
+  const recorder = () => {
+    const calls = {};
+    const proxy = new Proxy({}, { get: (_t, key) => (...args) => { calls[key] = args; return proxy; } });
+    return { proxy, calls };
+  };
+  const box = recorder();
+  const cursor = recorder();
+  blink(box.proxy, cursor.proxy);
+  assert.equal(box.calls.font_family[0], "JetBrains Mono");
+  assert.deepEqual(cursor.calls.frames, [["▌", " "], 530]);
+});
