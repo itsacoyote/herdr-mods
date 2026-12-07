@@ -95,8 +95,21 @@ test("each bundled font family has its SIL OFL license beside it", () => {
   }
 });
 
-test("no mod file calls exec, hc, fetch, cx.timer or writeTextFile", () => {
-  assert.deepEqual(hits(/(?<![.\w])(exec|hc|fetch)\s*\(|cx\.timer|writeTextFile/), []);
+test("no mod file calls exec, hc, fetch, timers, cx.spawn or writeTextFile", () => {
+  assert.deepEqual(hits(/(?<![.\w])(exec|hc|fetch)\s*\(|\.fetch\s*\(|\b(setTimeout|setInterval)\b|cx\.(timer|spawn)|writeTextFile/), []);
+});
+
+const IMPORT_RE = /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']/gm;
+const ALLOWED_IMPORT = /^(gpui-kit|gpui-base|herdr|\.\/[\w.-]+)$/;
+
+test("mods import only gpui-kit, gpui-base, herdr and their own files", () => {
+  const jsFiles = modFiles.filter((f) => f.endsWith(".js"));
+  const specifiers = jsFiles.flatMap((f) =>
+    [...readFileSync(f, "utf8").matchAll(IMPORT_RE)].map((m) => ({ file: rel(f), spec: m[1] ?? m[2] })),
+  );
+  assert.ok(specifiers.length > 0);
+  assert.deepEqual(specifiers.filter(({ spec }) => !ALLOWED_IMPORT.test(spec)), []);
+  assert.deepEqual(hits(/\bimport\s*\(/, jsFiles), []);
 });
 
 // ---------------------------------------------------------------------------------------------
