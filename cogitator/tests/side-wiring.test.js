@@ -359,6 +359,12 @@ test("the rail cog restores the saved wide width or 240", async () => {
     click("rail:expand");
     assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 240 }], `saved ${JSON.stringify(bad)}`);
   }
+  storage.setItem("wide", "1200");
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 1200 }]);
+  storage.setItem("wide", "99999");
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 1200 }]);
 });
 
 test("idle units have no corner mark and blocked units have an amber mark", async () => {

@@ -33,6 +33,7 @@ const RAIL_HALO = 12;
 const RAIL_HALO_INSET = 3;
 const RAIL_RULE_W = 28;
 const WIDE_DEFAULT_PX = 240;
+const WIDE_MAX_PX = 1200;
 
 const findNode = (node, id) => {
   if (!node || typeof node !== "object") return null;
@@ -58,7 +59,7 @@ const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
 // The saved value comes from storage, so it is validated before it becomes a width.
 const savedWide = () => {
   const px = Number(localStorage.getItem(WIDE_KEY));
-  return Number.isFinite(px) && px >= NARROW_PX ? px : WIDE_DEFAULT_PX;
+  return Number.isFinite(px) && px >= NARROW_PX ? Math.min(px, WIDE_MAX_PX) : WIDE_DEFAULT_PX;
 };
 
 export default class CogitatorSide extends View {
