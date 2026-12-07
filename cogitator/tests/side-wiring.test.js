@@ -514,3 +514,11 @@ test("each rail corner mark is drawn at its own size", async () => {
   assert.deepEqual([boxOf("rail-mark-orders.svg").w, boxOf("rail-mark-orders.svg").h], [6, 9]);
   assert.deepEqual([boxOf("rail-mark-done.svg").w, boxOf("rail-mark-done.svg").h], [8, 8]);
 });
+
+test("an alert line is separate fields: name, a dot, space, TAB, tab", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  const body = mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
+  assert.deepEqual(body.slice(0, 5), ["REFACTOR", "·", "FORGE", "TAB", "FORGE"]);
+});

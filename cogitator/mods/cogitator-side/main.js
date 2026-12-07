@@ -20,6 +20,7 @@ const ELBOW_W = 10;
 const BRACKET = 5;
 const COLLAPSED_PX = 44;
 const ALERT_LIST_MAX = 3;
+const ALERT_BODY = 11;
 const FOOTER_H = 36;
 const ICON_BTN = 28;
 const ICON_BTN_ICON = 12;
@@ -181,12 +182,15 @@ export default class CogitatorSide extends View {
         .child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word));
     };
 
+    const alertField = (text, color) => div().text_size(ALERT_BODY).text_color(color).min_w(0).truncate().child(text);
     const alertLine = ({ name, space: spaceName, tab }) =>
       // Separate children: untrusted names must not affect each other's text direction.
       h_flex().gap(6).items_center().min_w(0)
-        .child(div().min_w(0).truncate().text_color(warn).child(caps(name)))
-        .child(small(div(), t.muted).min_w(0).truncate().child(caps(spaceName)))
-        .child(small(div(), t.muted).min_w(0).truncate().child(caps(tab)));
+        .child(alertField(caps(name), warn))
+        .child(alertField("·", t.muted).flex_none())
+        .child(alertField(caps(spaceName), t.muted))
+        .child(alertField("TAB", t.muted).flex_none())
+        .child(alertField(caps(tab), t.muted));
 
     const alertSummary = (list) =>
       list.length > ALERT_LIST_MAX
