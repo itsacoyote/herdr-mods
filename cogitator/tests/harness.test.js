@@ -35,3 +35,12 @@ test("a mod that uses cx.timer fails loudly", async () => {
   const { render } = await mount("tests/fixtures/uses-timer.js");
   assert.throws(() => render(), TypeError);
 });
+
+test("child() and children() reject null and undefined like the real API", async () => {
+  const { div } = await import("./stubs/gpui.js");
+  assert.throws(() => div().child(null), TypeError);
+  assert.throws(() => div().child(undefined), TypeError);
+  assert.throws(() => div().children([div(), null]), TypeError);
+  assert.throws(() => div().children([[div(), undefined]]), TypeError);
+  assert.doesNotThrow(() => div().child("a").child(0).child(false).children([div(), "b"]));
+});

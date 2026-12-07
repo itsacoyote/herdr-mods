@@ -262,13 +262,14 @@ export default class CogitatorSide extends View {
 
     const railUnit = (a, spaceName, tabName) => {
       const color = tone(STATUS[a.status].iconTone, t);
+      const mark = railMark(a.status, color);
       return pressable(h_flex().relative().w_full().h(RAIL_UNIT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .when(!a.focused, hoverRaised)
         .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
         .child(unit(a.address).size(RAIL_GLYPH).flex_none().text_color(color))
-        .child(railMark(a.status, color));
+        .when(mark !== null, (el) => el.child(mark));
     };
 
     const ornament = () =>

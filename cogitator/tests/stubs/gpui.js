@@ -11,6 +11,12 @@ const collectText = (x) => {
 export const META = Symbol("meta");
 const kidsOf = (x) => (Array.isArray(x) ? x.flatMap(kidsOf) : x?.[META] ? [x[META]] : []);
 
+// gpui-kit.d.ts types child()/children() items as Element | Entity | string | number | boolean.
+const checkKids = (x) => {
+  if (Array.isArray(x)) x.forEach(checkKids);
+  else if (x == null) throw new TypeError(`child()/children() got ${x}`);
+};
+
 const element = (box = {}) => {
   box.calls = {};
   box.kids = [];
@@ -39,8 +45,8 @@ const element = (box = {}) => {
     w(v) { box.w = v; },
     h(v) { box.h = v; },
     size(v) { box.w = box.h = v; },
-    child(x) { box.kids.push(...kidsOf(x)); collectText(x); },
-    children(x) { box.kids.push(...kidsOf(x)); collectText(x); },
+    child(x) { checkKids(x); box.kids.push(...kidsOf(x)); collectText(x); },
+    children(x) { checkKids(x); box.kids.push(...kidsOf(x)); collectText(x); },
     frames(list) { collectText(list); },
     bg(color) { mock.fills.push(color); },
     text_color(color) { mock.textColors.push(color); },
