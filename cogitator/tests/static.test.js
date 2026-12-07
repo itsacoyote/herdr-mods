@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ROSTER } from "../mods/cogitator-side/assign.js";
+import { STATUS } from "../mods/cogitator-side/status.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const at = (...p) => join(root, ...p);
@@ -70,6 +72,16 @@ test("every mod icon matches its design copy byte for byte", () => {
     }
   }
   assert.equal(count, 28);
+});
+
+test("every roster name has a 24x24 glyph and every status icon exists", () => {
+  for (const name of [...ROSTER.worlds, ...ROSTER.units]) {
+    const svg = read("mods", "cogitator-side", "icons", "glyph", `${name}.svg`);
+    assert.match(svg, /viewBox="0 0 24 24"/, name);
+    assert.match(svg, /width="24"/, name);
+    assert.match(svg, /height="24"/, name);
+  }
+  for (const { icon } of Object.values(STATUS)) assert.ok(existsSync(at("mods", "cogitator-side", "icons", "ui", icon)), icon);
 });
 
 test("each bundled font family has its SIL OFL license beside it", () => {
