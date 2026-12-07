@@ -300,3 +300,34 @@ test("no mod file references an undefined name", () => {
   }
   assert.deepEqual(problems, []);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Layout and mod manifests.
+
+const layout = () => JSON.parse(read("layouts", "cogitator.json"));
+const findNode = (node, id) => (node.id === id ? node : (node.children ?? []).map((c) => findNode(c, id)).find(Boolean));
+
+test("both mod.json files set place to none", () => {
+  for (const name of ["cogitator-side", "cogitator-tabs"]) {
+    assert.equal(JSON.parse(read("mods", name, "mod.json")).place, "none", name);
+  }
+});
+
+test("the layout names its sidebar node sidebar and sets theme and ui_font", () => {
+  const l = layout();
+  assert.equal(l.theme, "cogitator");
+  assert.equal(l.ui_font, "Share Tech Mono");
+  const sidebar = findNode(l, "sidebar");
+  assert.ok(sidebar, "no node with id sidebar");
+  assert.equal(sidebar.size.px, 240);
+  assert.equal(sidebar.min, 44);
+  assert.equal(sidebar.resizable, true);
+  assert.deepEqual(sidebar.children[0].content, { mod: "cogitator-side" });
+});
+
+test("the layout sets no terminal font and no keys.json ships", () => {
+  const l = layout();
+  assert.equal("font" in l, false);
+  assert.equal("titlebar" in l, false);
+  assert.equal(existsSync(at("keys.json")), false);
+});
