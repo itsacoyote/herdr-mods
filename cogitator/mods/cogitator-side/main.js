@@ -1,13 +1,15 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder } from "herdr";
-import { sidebarTree, agentOrder, pad2 } from "./model.js";
+import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder, layout } from "herdr";
+import { sidebarTree, agentOrder, pad2, alerts, counts } from "./model.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
-import { STATUS, TONES, tone, blink } from "./status.js";
+import { STATUS, TONES, tone, blink, amber } from "./status.js";
 
 const GLYPH = "mods/cogitator-side/icons/glyph/";
 const UI = "mods/cogitator-side/icons/ui/";
 const ICONS_KEY = "icons";
+const WIDE_KEY = "wide";
+const SIDEBAR_ID = "sidebar";
 
 const AGENT_ROW_H = 30;
 const AGENT_INDENT = 34;
@@ -15,6 +17,26 @@ const TREE_X = 21;
 const TREE_MID = AGENT_ROW_H / 2;
 const ELBOW_W = 10;
 const BRACKET = 5;
+const COLLAPSED_PX = 44;
+const ALERT_LIST_MAX = 3;
+const FOOTER_H = 36;
+const COLLAPSE_BTN = 24;
+
+const findNode = (node, id) => {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  for (const child of node.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+};
+
+// Only a fixed px size is a width; a weight-sized sidebar has none to restore later.
+const sidebarPx = () => {
+  const px = findNode(layout(), SIDEBAR_ID)?.size?.px;
+  return Number.isFinite(px) ? px : null;
+};
 
 export default class CogitatorSide extends View {
   init() {
@@ -122,12 +144,56 @@ export default class CogitatorSide extends View {
         .child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word));
     };
 
-    const root = v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13)
-      .child(header()).child(doubleRule()).child(sectionRow());
-    if (!tree.length) return root.child(div().p(8).text_color(t.dim).child("NO SIGNAL"));
-    return root.children(
-      tree.flatMap((node) => [spaceRow(node), ...node.agents.map((a, i) => agentRow(a, i === node.agents.length - 1))]),
-    );
+    const alertLine = ({ name, space: spaceName, tab }) =>
+      // Separate children: untrusted names must not affect each other's text direction.
+      h_flex().gap(6).items_center().min_w(0)
+        .child(div().min_w(0).truncate().text_color(amber(t)).child(name.toUpperCase()))
+        .child(" ")
+        .child(small(div(), t.muted).min_w(0).truncate().child(spaceName.toUpperCase()))
+        .child(" ")
+        .child(small(div(), t.muted).min_w(0).truncate().child(tab.toUpperCase()));
+
+    const alertBox = (list) =>
+      v_flex().mx(10).mb(8).p(8).gap(4).flex_none().border_1().border_color(amber(t))
+        .child(
+          h_flex().gap(6).items_center()
+            .child(svg(`${UI}alert-triangle.svg`).size(12).flex_none().text_color(amber(t)))
+            .child(small(div(), amber(t)).child("AWAITING ORDERS")),
+        )
+        .children(
+          list.length > ALERT_LIST_MAX
+            ? [small(div(), amber(t)).child(`${list.length} AGENTS AWAITING ORDERS`)]
+            : list.map(alertLine),
+        );
+
+    const footer = ({ working, orders }) =>
+      h_flex().h(FOOTER_H).px(14).gap(6).items_center().flex_none().border_t_1().border_color(t.border)
+        .child(small(div(), t.muted).child(`${working} WORKING`))
+        .child(small(div(), t.muted).child("·"))
+        .child(small(div(), orders ? amber(t) : t.muted).child(`${orders} ORDERS`))
+        .child(div().flex_1())
+        .child(
+          h_flex().id("footer:collapse").size(COLLAPSE_BTN).flex_none().items_center().justify_center()
+            .border_1().border_color(t.border).cursor_pointer()
+            .accessibility_label("Collapse sidebar")
+            .on_click(() => {
+              const px = sidebarPx();
+              if (px !== null) localStorage.setItem(WIDE_KEY, String(px));
+              run("layout.resize", { id: SIDEBAR_ID, px: COLLAPSED_PX });
+            })
+            .child(svg(`${UI}chevron-left.svg`).size(10).text_color(t.muted)),
+        );
+
+    const rows = tree.length
+      ? tree.flatMap((node) => [spaceRow(node), ...node.agents.map((a, i) => agentRow(a, i === node.agents.length - 1))])
+      : [div().p(8).text_color(t.dim).child("NO SIGNAL")];
+    const blockedList = alerts(tree);
+
+    return v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13)
+      .child(header()).child(doubleRule()).child(sectionRow())
+      .child(v_flex().flex_1().min_h(0).overflow_hidden().children(rows))
+      .when(blockedList.length > 0, (el) => el.child(alertBox(blockedList)))
+      .child(footer(counts(tree)));
   }
 
   async close() {

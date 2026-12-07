@@ -186,3 +186,73 @@ test("the section row shows the space count as two digits", async () => {
   assert.ok(mock.texts.includes("SPACES"));
   assert.ok(mock.texts.includes("03"));
 });
+
+const blocked = (address, spaceId, extra = {}) => agent(address, spaceId, { status: "blocked", title: `job ${address}`, ...extra });
+const withTab = (id, name, extra = {}) => space(id, name, { tabs: [{ id: `${id}-tab`, name }], ...extra });
+
+test("the alert box appears only while an agent is blocked and names agent, space and tab", async () => {
+  const quiet = { spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] };
+  load(quiet);
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(!mock.texts.includes("AWAITING ORDERS"));
+  assert.ok(!mock.svgs.some((p) => p.endsWith("alert-triangle.svg")));
+
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  render();
+  assert.ok(mock.texts.includes("AWAITING ORDERS"));
+  assert.ok(mock.svgs.some((p) => p.endsWith("alert-triangle.svg")));
+  // Separate elements: a joined string would let a right-to-left name reorder the line.
+  const body = mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
+  assert.ok(body.includes("REFACTOR"), "no agent name");
+  assert.ok(body.includes("FORGE"), "no space or tab name");
+  assert.ok(!body.some((s) => s.includes("REFACTOR") && s.includes("FORGE")), "name and space joined");
+});
+
+test("more than three blocked agents show a count instead of a list", async () => {
+  const names = ["t1", "t2", "t3", "t4"];
+  load({ spaces: [withTab("s1", "forge")], agents: names.map((n) => blocked(n, "s1")) });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("4 AGENTS AWAITING ORDERS"));
+  const alertBody = () => mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
+  assert.ok(!alertBody().includes("JOB T1"));
+
+  load({ spaces: [withTab("s1", "forge")], agents: names.slice(0, 3).map((n) => blocked(n, "s1")) });
+  render();
+  assert.ok(!mock.texts.some((s) => /AGENTS AWAITING/.test(s)));
+  assert.ok(alertBody().includes("JOB T1") && alertBody().includes("JOB T3"));
+});
+
+test("the footer counts working and blocked agents", async () => {
+  load({
+    spaces: [withTab("s1", "forge")],
+    agents: [agent("t1", "s1", { status: "working" }), agent("t2", "s1", { status: "working" }), blocked("t3", "s1"), agent("t4", "s1")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("2 WORKING"));
+  assert.ok(mock.texts.includes("1 ORDERS"));
+});
+
+test("collapse saves the wide width and resizes sidebar to 44", async () => {
+  mock.layout = { id: "root", type: "row", children: [{ id: "main", type: "block" }, { id: "sidebar", type: "column", size: { px: 260 } }] };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click } = await mount(SIDE);
+  render();
+  assert.ok(mock.labels["footer:collapse"]);
+  assert.deepEqual(mock.runCalls, []);
+  click("footer:collapse");
+  assert.equal(storage.getItem("wide"), "260");
+  assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
+});
+
+test("collapse saves nothing when the sidebar width cannot be read", async () => {
+  mock.layout = { id: "root", type: "row", children: [{ id: "sidebar", type: "column", size: { weight: 1 } }] };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click } = await mount(SIDE);
+  render();
+  click("footer:collapse");
+  assert.equal(storage.getItem("wide"), null);
+  assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
+});
