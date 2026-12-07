@@ -1,0 +1,37 @@
+// Stand-in for gpui-kit and gpui-base. Every builder method chains; the few that matter to tests also record.
+import { mock } from "./herdr.js";
+
+const collectText = (x) => {
+  if (typeof x === "string" || typeof x === "number") mock.texts.push(String(x));
+  else if (Array.isArray(x)) x.forEach(collectText);
+};
+
+const element = () => {
+  const state = { id: null, click: null };
+  const attach = () => { if (state.id != null && state.click) mock.clicks[state.id] = state.click; };
+  const record = {
+    id(x) { state.id = x; attach(); },
+    on_click(fn) { state.click = fn; attach(); },
+    tooltip(t) { if (state.id != null) mock.tooltips[state.id] = t; },
+    accessibility_label(t) { if (state.id != null) mock.labels[state.id] = t; },
+    child: collectText,
+    children: collectText,
+    frames(list) { collectText(list); },
+  };
+  const proxy = new Proxy(function () {}, {
+    get: (_target, key) => {
+      if (key === Symbol.toPrimitive) return () => "";
+      // A thenable proxy would hang `await`.
+      if (key === "then" || typeof key === "symbol") return undefined;
+      return (...args) => { record[key]?.(...args); return proxy; };
+    },
+  });
+  return proxy;
+};
+
+export class View {}
+export const div = () => element();
+export const svg = () => element();
+export const image = () => element();
+export const h_flex = () => element();
+export const v_flex = () => element();
