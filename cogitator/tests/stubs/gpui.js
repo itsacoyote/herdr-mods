@@ -15,6 +15,13 @@ const element = () => {
     tooltip(t) { if (state.id != null) mock.tooltips[state.id] = t; },
     accessibility_label(t) { if (state.id != null) mock.labels[state.id] = t; },
     overflow_y_scroll() { if (state.id != null) mock.scrolls.push(state.id); },
+    hover(fn) {
+      if (state.id == null) return;
+      const calls = [];
+      const recorder = new Proxy({}, { get: (_t, key) => (...args) => { calls.push([key, ...args]); return recorder; } });
+      fn(recorder);
+      mock.hovers[state.id] = calls;
+    },
     child: collectText,
     children: collectText,
     frames(list) { collectText(list); },

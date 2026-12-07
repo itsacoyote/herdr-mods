@@ -91,3 +91,16 @@ test("a tab name and a space name keep their leading brackets", async () => {
   render();
   assert.ok(mock.texts.includes("[WIP] API"));
 });
+
+test("only an inactive, unblocked tab turns its text to the foreground color on hover", async () => {
+  mock.spaces = [space([
+    tab("idle", 1),
+    tab("amber", 2, { status: "blocked" }),
+    tab("current", 3, { active: true }),
+  ])];
+  const { render } = await mount(TABS);
+  render();
+  assert.deepEqual(mock.hovers["tab:idle"], [["bg", THEME.raised], ["text_color", THEME.foreground]]);
+  assert.deepEqual(mock.hovers["tab:amber"], [["bg", THEME.raised]]);
+  assert.equal(mock.hovers["tab:current"], undefined);
+});

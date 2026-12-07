@@ -3,7 +3,7 @@ const initial = () => ({
   spaces: [], agents: [], terminals: [], machines: [], layout: {}, theme: {}, settings: {},
   window: { visible: true }, props: {}, checking: false,
   runCalls: [], orderCalls: [],
-  clicks: {}, tooltips: {}, labels: {}, texts: [], svgs: [], fills: [], textColors: [], onSize: null, scrolls: [],
+  clicks: {}, tooltips: {}, labels: {}, texts: [], svgs: [], fills: [], textColors: [], onSize: null, scrolls: [], hovers: {},
 });
 export const mock = {
   ...initial(),
