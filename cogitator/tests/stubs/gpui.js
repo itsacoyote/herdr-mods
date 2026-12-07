@@ -17,6 +17,8 @@ const element = () => {
     child: collectText,
     children: collectText,
     frames(list) { collectText(list); },
+    bg(color) { mock.fills.push(color); },
+    when(cond, fn) { if (cond) fn(proxy); },
   };
   const proxy = new Proxy(function () {}, {
     get: (_target, key) => {

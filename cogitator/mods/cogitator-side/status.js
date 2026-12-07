@@ -9,7 +9,7 @@ export const STATUS = {
 };
 
 // Amber means "needs the user"; this is the only reader of the theme's blocked color.
-export const amber = (theme) => theme.colors.blocked;
+export const amber = (theme) => theme.blocked;
 
 export const statusOf = (raw) => (typeof raw === "string" && Object.hasOwn(STATUS, raw) ? raw : "idle");
 
@@ -17,11 +17,11 @@ export function tone(name, theme) {
   if (name === "amber") return amber(theme);
   if (name === "text") return theme.foreground;
   if (Object.hasOwn(TONES, name)) return TONES[name];
-  return theme.colors[name];
+  return theme[name];
 }
 
-// The only animated element. The box is fixed so the glyph swap cannot shift the row, and the
-// frames step hard (a fade was rejected on the live check). JetBrains Mono is used because the
-// UI font has no U+258C.
+// The only animated element. The fixed box and pinned size keep the glyph swap from shifting the
+// row; JetBrains Mono because the UI font has no U+258C. Elements are passed in so this file never
+// imports gpui-kit: model.test.js loads it without the stub loader.
 export const blink = (box, cursor) =>
-  box.w(6).h(12).flex_none().font_family("JetBrains Mono").child(cursor.frames(["▌", " "], 530));
+  box.w(6).h(12).flex_none().text_size(11).font_family("JetBrains Mono").child(cursor.frames(["▌", " "], 530));

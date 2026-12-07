@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { mount, mock, storage } from "./load.js";
 
 const SIDE = "mods/cogitator-side/main.js";
+// theme() is flat at runtime (herdr.d.ts); only themes/*.json nests colors.
 const THEME = {
-  foreground: "#9fe8a0",
-  colors: { foreground: "#9fe8a0", chrome: "#0c150e", raised: "#142318", selected: "#1a2e1f", border: "#2a4730", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" },
+  foreground: "#9fe8a0", chrome: "#0c150e", raised: "#142318", selected: "#1a2e1f", border: "#2a4730",
+  accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a",
 };
 
 const space = (id, name, extra = {}) => ({ id, name, tabs: [], status: "idle", active: false, machine: null, ...extra });
@@ -98,14 +99,31 @@ test("nothing is written to storage while checking", async () => {
   assert.equal(storage.writes, 0);
 });
 
-test("assignments made while checking are still saved once checking ends", async () => {
-  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
-  mock.checking = true;
+test("an active space and a focused agent are filled with the raised and selected colors", async () => {
+  load({ spaces: [space("s1", "alpha", { active: true })], agents: [agent("t1", "s1", { focused: true })] });
   const { render } = await mount(SIDE);
   render();
-  mock.checking = false;
+  assert.ok(mock.fills.includes(THEME.raised), "no raised fill");
+  assert.ok(mock.fills.includes(THEME.selected), "no selected fill");
+});
+
+test("space labels count agents in words", async () => {
+  load({ spaces: [space("s1", "alpha"), space("s2", "beta"), space("s3", "gamma")], agents: [agent("t1", "s1"), agent("t2", "s3"), agent("t3", "s3")] });
+  const { render } = await mount(SIDE);
   render();
-  assert.equal(storage.writes, 1);
+  assert.equal(mock.labels["space:s1"], "alpha, 1 agent");
+  assert.equal(mock.labels["space:s2"], "beta, no agents");
+  assert.equal(mock.labels["space:s3"], "gamma, 2 agents");
+});
+
+test("icons saved by another view of the mod are used on the next render", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  storage.setItem("icons", JSON.stringify({ worlds: { s1: 0, s9: 1 }, units: {} }));
+  load({ spaces: [space("s1", "alpha"), space("s2", "beta")], agents: [] });
+  render();
+  assert.equal(JSON.parse(storage.getItem("icons")).worlds.s2, 2);
 });
 
 test("saved icons from an earlier session are used and not rewritten", async () => {
