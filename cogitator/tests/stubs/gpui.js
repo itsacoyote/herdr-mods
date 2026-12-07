@@ -17,6 +17,9 @@ const element = (box = null) => {
     role(r) { if (state.id != null) mock.roles[state.id] = r; },
     aria_selected(v) { if (state.id != null) mock.selected[state.id] = v; },
     set_position(i, n) { if (state.id != null) mock.positions[state.id] = [i, n]; },
+    overflow_x_scroll() { if (state.id != null) mock.scrollX.push(state.id); },
+    track_scroll(handle) { if (state.id != null) mock.tracked[state.id] = handle; },
+    max_w(v) { mock.maxWidths.push(v); },
     overflow_y_scroll() { if (state.id != null) mock.scrolls.push(state.id); },
     hover(fn) {
       if (state.id == null) return;
@@ -58,3 +61,5 @@ export const svg = (path) => {
 export const image = () => element();
 export const h_flex = () => element();
 export const v_flex = () => element();
+
+export const ScrollHandle = { new: () => ({ scroll_to_item(index) { mock.scrollTo.push(index); } }) };

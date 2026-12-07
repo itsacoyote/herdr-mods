@@ -40,6 +40,9 @@ export const mount = async (modPath, props = {}) => {
     mock.texts = [];
     mock.svgs = [];
     mock.svgBoxes = [];
+    mock.scrollX = [];
+    mock.tracked = {};
+    mock.maxWidths = [];
     mock.scrolls = [];
     mock.hovers = {};
     mock.roles = {};

@@ -1,5 +1,5 @@
 import { View, div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, theme, run } from "herdr";
 import { tone } from "./status.js";
 import { tabView, labelOf } from "./tabs.js";
@@ -12,6 +12,7 @@ const TAB_GAP = 2;
 const TAB_PAD_L = 14;
 const TAB_PAD_R = 20;
 const TAB_TEXT = 13;
+const TAB_LABEL_MAX_W = 170;
 const GLYPH_CELL_W = 10;
 const GLYPH_CELL_H = 14;
 const GLYPH_GAP = 8;
@@ -26,12 +27,23 @@ const ORNAMENT_W = 40;
 const ORNAMENT_H = 7;
 
 export default class CogitatorTabs extends View {
+  init() {
+    this.scroll = ScrollHandle.new();
+    this.activeId = undefined;
+  }
+
   render() {
     const t = theme();
     const space = spaces().find((s) => s.active);
     const color = (name) => tone(name, t);
 
     const tabs = space?.tabs ?? [];
+    const activeIndex = tabs.findIndex((tab) => tab.active);
+    const activeId = tabs[activeIndex]?.id;
+    if (activeId !== this.activeId) {
+      this.activeId = activeId;
+      if (activeIndex >= 0) this.scroll.scroll_to_item(activeIndex);
+    }
 
     const glyphCell = ({ icon, size: [w, h], tone }) =>
       h_flex().w(GLYPH_CELL_W).h(GLYPH_CELL_H).flex_none().items_center().justify_center()
@@ -40,7 +52,7 @@ export default class CogitatorTabs extends View {
     const tabEl = (tab, i) => {
       const view = tabView(tab);
       const fill = view.fill && t[view.fill];
-      const label = div().text_size(TAB_TEXT).whitespace_nowrap().child(view.label);
+      const label = div().text_size(TAB_TEXT).min_w(0).max_w(TAB_LABEL_MAX_W).truncate().child(view.label);
       return h_flex()
         .id(`tab:${tab.id}`)
         .role("tab").aria_selected(tab.active).set_position(i + 1, tabs.length)
@@ -70,7 +82,13 @@ export default class CogitatorTabs extends View {
 
     return h_flex().size_full().items_center().bg(t.chrome).text_color(t.foreground)
       .child(
-        h_flex().id("tab-scroll").role("tab_list").accessibility_label("Tabs").min_w(0).h(BAR_H).items_center().gap(TAB_GAP).overflow_hidden()
+        h_flex().id("tab-scroll").role("tab_list").accessibility_label("Tabs").min_w(0).h(BAR_H).items_center().gap(TAB_GAP)
+          .overflow_x_scroll().track_scroll(this.scroll)
+          .on_size_change((_size, cx) => {
+            if (activeIndex < 0) return;
+            this.scroll.scroll_to_item(activeIndex);
+            cx.notify();
+          })
           .children(tabs.map(tabEl)),
       )
       .child(newButton())

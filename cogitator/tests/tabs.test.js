@@ -133,3 +133,39 @@ test("a tab's status glyph is drawn at its own size", async () => {
   assert.deepEqual([box("status-done.svg").w, box("status-done.svg").h], [10, 12]);
   assert.deepEqual([box("status-orders.svg").w, box("status-orders.svg").h], [8, 13]);
 });
+
+test("the tab row scrolls sideways, tracks a scroll handle and caps each label at 170 px", async () => {
+  mock.spaces = [space([tab("t1", 1), tab("t2", 2, { active: true })])];
+  const { view, render } = await mount(TABS);
+  render();
+  assert.deepEqual(mock.scrollX, ["tab-scroll"]);
+  assert.equal(mock.tracked["tab-scroll"], view.scroll);
+  assert.deepEqual(mock.maxWidths, [170, 170]);
+});
+
+test("the active tab is scrolled into view when it changes, not on every render", async () => {
+  mock.spaces = [space([tab("t1", 1), tab("t2", 2, { active: true }), tab("t3", 3)])];
+  const { render } = await mount(TABS);
+  render();
+  render();
+  assert.deepEqual(mock.scrollTo, [1]);
+  mock.spaces = [space([tab("t1", 1), tab("t2", 2), tab("t3", 3, { active: true })])];
+  render();
+  assert.deepEqual(mock.scrollTo, [1, 2]);
+});
+
+test("a size change of the tab row scrolls the active tab into view again", async () => {
+  mock.spaces = [space([tab("t1", 1), tab("t2", 2, { active: true })])];
+  const { render, cx } = await mount(TABS);
+  render();
+  mock.onSize({ width: 100 }, cx);
+  assert.deepEqual(mock.scrollTo, [1, 1]);
+  assert.equal(cx.notified, 1);
+});
+
+test("a space with no active tab scrolls nothing", async () => {
+  mock.spaces = [space([tab("t1", 1)])];
+  const { render } = await mount(TABS);
+  render();
+  assert.deepEqual(mock.scrollTo, []);
+});
