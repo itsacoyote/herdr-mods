@@ -209,24 +209,19 @@ export default class CogitatorSide extends View {
         .child(alertField("TAB", t.muted).flex_none())
         .child(alertField(caps(tab), t.muted));
 
-    const alertSummary = (list) =>
-      list.length > ALERT_LIST_MAX
-        ? [`${list.length} AGENTS AWAITING ORDERS`]
-        : list.map(({ name, space: spaceName, tab }) => `${caps(name)} · ${caps(spaceName)} TAB ${caps(tab)}`);
-    const alertText = (list) => ["AWAITING ORDERS", ...alertSummary(list)].join(". ");
-
-    const alertBox = (list) =>
-      v_flex().id("alert").role("status").accessibility_label(alertText(list)).mx(10).mb(12).px(11).pt(9).pb(10).gap(6).flex_none().border_1().border_color(warn)
+    const alertBox = (list) => {
+      const asCount = list.length > ALERT_LIST_MAX;
+      const label = asCount
+        ? `${list.length} AGENTS AWAITING ORDERS`
+        : list.map(({ name, space: spaceName, tab }) => `${caps(name)} · ${caps(spaceName)} TAB ${caps(tab)}`).join(". ");
+      return v_flex().id("alert").role("status").accessibility_label(`AWAITING ORDERS. ${label}`).mx(10).mb(12).px(11).pt(9).pb(10).gap(6).flex_none().border_1().border_color(warn)
         .child(
           h_flex().gap(8).items_center()
             .child(svg(`${UI}alert-triangle.svg`).w(12).h(11).flex_none().text_color(warn))
             .child(div().flex_none().text_size(ALERT_TITLE).text_color(warn).child("AWAITING ORDERS")),
         )
-        .children(
-          list.length > ALERT_LIST_MAX
-            ? [alertField(`${list.length} AGENTS AWAITING ORDERS`, warn)]
-            : list.map(alertLine),
-        );
+        .children(asCount ? [alertField(label, warn)] : list.map(alertLine));
+    };
 
     const footer = ({ working, orders }) =>
       h_flex().h(FOOTER_H).px(14).gap(6).items_center().flex_none()
