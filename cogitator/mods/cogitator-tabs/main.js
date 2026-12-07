@@ -1,8 +1,8 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, theme, run } from "herdr";
-import { STATUS, TONES, tone, statusOf } from "./status.js";
-import { tabView } from "./tabs.js";
+import { tone } from "./status.js";
+import { tabView, cleanLabel } from "./tabs.js";
 
 const UI = "mods/cogitator-tabs/icons/ui/";
 const CHAMFER_SVG = "mods/cogitator-tabs/chamfer.svg";
@@ -14,6 +14,7 @@ const TAB_PAD_R = 20;
 const TAB_TEXT = 13;
 const GLYPH_PX = 12;
 const GLYPH_GAP = 8;
+const SPACE_GAP = 8;
 const TOP_LINE_H = 2;
 const CHAMFER_PX = 9;
 const NEW_BTN = 30;
@@ -27,17 +28,16 @@ export default class CogitatorTabs extends View {
   render() {
     const t = theme();
     const space = spaces().find((s) => s.active);
-    const color = (name) => (name === "bright" ? TONES.bright : tone(name, t));
+    const color = (name) => tone(name, t);
 
     const tabEl = (tab) => {
       const view = tabView(tab);
       const fill = view.fill && t[view.fill];
       const label = div().text_size(TAB_TEXT).text_color(color(view.textTone)).whitespace_nowrap().child(view.label);
-      const word = tab.status === null ? null : STATUS[statusOf(tab.status)].word.toLowerCase();
       const el = h_flex()
         .id(`tab:${tab.id}`)
         .relative().h(BAR_H).flex_none().items_center().gap(GLYPH_GAP).pl(TAB_PAD_L).pr(TAB_PAD_R).cursor_pointer()
-        .accessibility_label(word ? `${view.label}, ${word}` : view.label)
+        .accessibility_label(view.ariaLabel)
         .on_click(() => run("tab.select", { id: tab.id }))
         .child(label);
       if (fill) el.bg(fill);
@@ -55,9 +55,9 @@ export default class CogitatorTabs extends View {
         .child(svg(`${UI}plus.svg`).size(NEW_ICON).text_color(t.muted));
 
     const spaceName = () =>
-      h_flex().flex_none().items_center().gap(8).pr(SPACE_PAD_R)
+      h_flex().flex_none().items_center().gap(SPACE_GAP).pr(SPACE_PAD_R)
         .child(svg(`${UI}ornament-rule.svg`).w(ORNAMENT_W).h(ORNAMENT_H).flex_none().text_color(t.border))
-        .child(div().text_size(SPACE_TEXT).text_color(t.muted).whitespace_nowrap().child(space.name.toUpperCase()));
+        .child(div().text_size(SPACE_TEXT).text_color(t.muted).whitespace_nowrap().child(cleanLabel(space.name)));
 
     return h_flex().size_full().items_center().bg(t.chrome).text_color(t.foreground)
       .child(

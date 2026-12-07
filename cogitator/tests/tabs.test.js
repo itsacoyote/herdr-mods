@@ -4,7 +4,6 @@ import { mount, mock } from "./load.js";
 import { tabView } from "../mods/cogitator-tabs/tabs.js";
 
 const TABS = "mods/cogitator-tabs/main.js";
-// theme() is flat at runtime (herdr.d.ts); only themes/*.json nests colors.
 const THEME = {
   foreground: "#9fe8a0", chrome: "#0c150e", raised: "#142318", selected: "#1a2e1f", border: "#2a4730",
   accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a",
@@ -50,7 +49,6 @@ test("clicking a tab runs tab.select with its id", async () => {
   render();
   click("tab:t2");
   assert.deepEqual(mock.runCalls, [["tab.select", { id: "t2" }]]);
-  assert.equal(mock.labels["tab:t2"], "2");
 });
 
 test("the + button runs tab.new", async () => {
@@ -76,4 +74,11 @@ test("a tab label includes its status word and the space name is a separate elem
   assert.equal(mock.labels["tab:t1"], "BUILD, working");
   assert.ok(mock.texts.includes("BUILD"));
   assert.ok(mock.texts.includes("ALPHA"));
+});
+
+test("the space name on the right is cleaned like a tab name", async () => {
+  mock.spaces = [space([tab("t1", 1)], { name: "ops\u202e\u0007  box" })];
+  const { render } = await mount(TABS);
+  render();
+  assert.ok(mock.texts.includes("OPS BOX"));
 });

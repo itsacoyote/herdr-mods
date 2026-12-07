@@ -398,7 +398,6 @@ test("the two status.js copies and the tab bar's status icons are byte-identical
   const tabIcons = readdirSync(at("mods", "cogitator-tabs", "icons", "ui"));
   const shared = ["status-working.svg", "status-orders.svg", "status-done.svg", "status-idle.svg", "plus.svg", "ornament-rule.svg"];
   for (const name of shared) {
-    assert.ok(tabIcons.includes(name), `${name} missing from the tab bar`);
     assert.ok(readFileSync(at("mods", "cogitator-tabs", "icons", "ui", name)).equals(readFileSync(at("mods", "cogitator-side", "icons", "ui", name))), `${name} differs`);
   }
   assert.deepEqual(tabIcons.sort(), shared.sort());
