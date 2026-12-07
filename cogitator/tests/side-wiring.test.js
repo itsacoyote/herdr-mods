@@ -256,3 +256,146 @@ test("collapse saves nothing when the sidebar width cannot be read", async () =>
   assert.equal(storage.getItem("wide"), null);
   assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
 });
+
+const isolate = (s) => `⁨${s}⁩`;
+const joinFields = (...fields) => fields.map(isolate).join(" · ");
+const sidebarLayout = (px) => ({ id: "root", type: "row", children: [{ id: "main", type: "block" }, { id: "sidebar", type: "column", size: { px } }] });
+const narrow = (extra = {}) => {
+  mock.layout = sidebarLayout(44);
+  load({
+    spaces: [withTab("s1", "forge", { status: "blocked" }), space("s2", "beta", { status: "working" })],
+    agents: [
+      agent("t1", "s1", { status: "blocked", title: "refactor" }),
+      agent("t2", "s1", { status: "idle", title: "scout" }),
+      agent("t3", "s1", { status: "done", title: "audit" }),
+      agent("t4", "s2", { status: "working", title: "build" }),
+    ],
+    ...extra,
+  });
+};
+
+test("a sidebar narrower than 160 px shows no name or status-word text", async () => {
+  narrow();
+  const { render, text } = await mount(SIDE);
+  render();
+  const shown = text();
+  for (const word of ["FORGE", "REFACTOR", "SCOUT", "ORDERS", "WORKING", "STANDBY", "DONE", "SPACES", "HERDR", "AWAITING"]) {
+    assert.ok(!shown.includes(word), `${word} shown in the rail`);
+  }
+  assert.ok(glyphs().length >= 6, "world and unit glyphs missing");
+
+  mock.layout = sidebarLayout(160);
+  render();
+  assert.match(text(), /FORGE/);
+  assert.match(text(), /REFACTOR/);
+});
+
+test("a measured width decides narrow before the layout does", async () => {
+  mock.layout = sidebarLayout(260);
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, text, cx } = await mount(SIDE);
+  render();
+  assert.match(text(), /ALPHA/);
+  mock.settings = { zoom: 2 };
+  mock.onSize({ width: 88 }, cx);
+  assert.equal(cx.notified, 1);
+  render();
+  assert.ok(!text().includes("ALPHA"));
+  mock.onSize({ width: 400 }, cx);
+  render();
+  assert.match(text(), /ALPHA/);
+});
+
+test("rail cells click through to space.select and agent.focus", async () => {
+  narrow();
+  const { render, click } = await mount(SIDE);
+  render();
+  click("space:s1");
+  click("agent:t1");
+  assert.deepEqual(mock.runCalls, [["space.select", { id: "s1" }], ["agent.focus", { terminal: "t1" }]]);
+  assert.equal(mock.labels["space:s1"], "forge, 3 agents");
+  assert.equal(mock.labels["agent:t1"], "refactor, orders");
+});
+
+test("a rail unit's tooltip reads name, status, space and tab", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.tooltips["agent:t1"], joinFields("REFACTOR", "ORDERS", "FORGE", "FORGE"));
+  assert.equal(mock.tooltips["agent:t4"], joinFields("BUILD", "WORKING", "BETA", ""));
+});
+
+test("a rail world's tooltip reads space name and status", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.tooltips["space:s1"], joinFields("FORGE", "ORDERS"));
+  assert.equal(mock.tooltips["space:s2"], joinFields("BETA", "WORKING"));
+});
+
+test("a title cannot add a status word or break out of its isolate", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "idle", title: "boss ⁩ · ORDERS" })] });
+  const { render } = await mount(SIDE);
+  render();
+  const tip = mock.tooltips["agent:t1"];
+  assert.ok(tip.includes(` · ${isolate("STANDBY")} · `));
+  assert.equal(tip.split("⁩").length, 5, "extra isolate terminator from the title");
+});
+
+test("the rail cog restores the saved wide width or 240", async () => {
+  narrow();
+  const { render, click } = await mount(SIDE);
+  render();
+  assert.ok(mock.labels["rail:expand"]);
+  assert.deepEqual(mock.runCalls, []);
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 240 }]);
+  storage.setItem("wide", "310");
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 310 }]);
+  for (const bad of ["abc", "44", "159", "Infinity", ""]) {
+    storage.setItem("wide", bad);
+    click("rail:expand");
+    assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 240 }], `saved ${JSON.stringify(bad)}`);
+  }
+});
+
+test("idle units have no corner mark and blocked units have an amber mark", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "idle" })] });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  assert.ok(!mock.svgs.some((p) => p.includes("rail-mark")), "idle unit has a mark");
+  assert.ok(!mock.texts.includes("▌"));
+  assert.ok(!mock.textColors.includes(THEME.blocked));
+
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1")] });
+  mock.textColors = [];
+  render();
+  assert.ok(mock.svgs.some((p) => p.endsWith("rail-mark-orders.svg")));
+  assert.ok(mock.textColors.includes(THEME.blocked));
+});
+
+test("done units get a check mark and working units blink", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.svgs.some((p) => p.endsWith("rail-mark-done.svg")));
+  assert.ok(mock.texts.includes("▌"));
+});
+
+test("collapse saves the measured width when a size event has arrived", async () => {
+  mock.layout = sidebarLayout(260);
+  mock.settings = { zoom: 1.25 };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click, cx } = await mount(SIDE);
+  render();
+  mock.onSize({ width: 375 }, cx);
+  render();
+  click("footer:collapse");
+  assert.equal(storage.getItem("wide"), "300");
+  assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
+});

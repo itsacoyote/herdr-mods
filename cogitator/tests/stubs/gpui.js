@@ -18,6 +18,8 @@ const element = () => {
     children: collectText,
     frames(list) { collectText(list); },
     bg(color) { mock.fills.push(color); },
+    text_color(color) { mock.textColors.push(color); },
+    on_size_change(fn) { mock.onSize = fn; },
     when(cond, fn) { if (cond) fn(proxy); },
   };
   const proxy = new Proxy(function () {}, {

@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder, layout } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, counts } from "./model.js";
+import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
+import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow } from "./model.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
 import { STATUS, TONES, tone, blink, amber } from "./status.js";
 
@@ -21,6 +21,16 @@ const COLLAPSED_PX = 44;
 const ALERT_LIST_MAX = 3;
 const FOOTER_H = 36;
 const COLLAPSE_BTN = 24;
+const RAIL_W = 44;
+const RAIL_WORLD_H = 32;
+const RAIL_UNIT_H = 30;
+const RAIL_GLYPH = 22;
+const RAIL_MARK = 8;
+const RAIL_HALO = 12;
+const RAIL_HALO_INSET = 3;
+const RAIL_RULE_W = 28;
+const WIDE_DEFAULT_PX = 240;
+const WIDE_MIN_PX = 160;
 
 const findNode = (node, id) => {
   if (!node || typeof node !== "object") return null;
@@ -38,9 +48,25 @@ const sidebarPx = () => {
   return Number.isFinite(px) ? px : null;
 };
 
+// FSI...PDI per field: untrusted names must not reorder their neighbours in a one-string tooltip.
+const isolate = (text) => `\u2068${text}\u2069`;
+const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
+
+// The saved value comes from storage, so it is validated before it becomes a width.
+const savedWide = () => {
+  const px = Number(localStorage.getItem(WIDE_KEY));
+  return Number.isFinite(px) && px >= WIDE_MIN_PX ? px : WIDE_DEFAULT_PX;
+};
+
 export default class CogitatorSide extends View {
   init() {
     this.previous = undefined;
+    this.width = undefined;
+  }
+
+  // Measured width when a size event has arrived; the layout tree's fixed px before that.
+  currentWidth() {
+    return this.width ?? sidebarPx();
   }
 
   syncIcons(tree, spaceList, agentList) {
@@ -74,6 +100,9 @@ export default class CogitatorSide extends View {
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
+    const spaceLabel = (space, members) => `${space.name}, ${agentCount(members.length)}`;
+    const agentLabel = (a) => `${a.name}, ${STATUS[a.status].word.toLowerCase()}`;
+
     const small = (el, color) => el.flex_none().text_size(10).text_color(color);
     const warn = amber(t);
 
@@ -106,7 +135,7 @@ export default class CogitatorSide extends View {
       h_flex().id(`space:${space.id}`).h(32).px(8).gap(8).items_center().flex_none()
         .when(space.active, (el) => el.bg(t.raised))
         .cursor_pointer()
-        .accessibility_label(`${space.name}, ${agentCount(members.length)}`)
+        .accessibility_label(spaceLabel(space, members))
         .on_click(() => run("space.select", { id: space.id }))
         .child(world(space.id).size(22).flex_none().text_color(t.foreground))
         .child(
@@ -133,7 +162,7 @@ export default class CogitatorSide extends View {
       return h_flex().id(`agent:${a.address}`).relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(8).gap(8).items_center().flex_none()
         .when(a.focused, (el) => el.bg(t.selected))
         .cursor_pointer()
-        .accessibility_label(`${a.name}, ${status.word.toLowerCase()}`)
+        .accessibility_label(agentLabel(a))
         .on_click(() => run("agent.focus", { terminal: a.address }))
         .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
@@ -176,23 +205,85 @@ export default class CogitatorSide extends View {
             .border_1().border_color(t.border).cursor_pointer()
             .accessibility_label("Collapse sidebar")
             .on_click(() => {
-              const px = sidebarPx();
+              const px = this.currentWidth();
               if (px !== null) localStorage.setItem(WIDE_KEY, String(px));
               run("layout.resize", { id: SIDEBAR_ID, px: COLLAPSED_PX });
             })
             .child(svg(`${UI}chevron-left.svg`).size(10).text_color(t.muted)),
         );
 
-    const rows = tree.length
-      ? tree.flatMap((node) => [spaceRow(node), ...node.agents.map((a, i) => agentRow(a, i === node.agents.length - 1))])
-      : [div().p(8).text_color(t.dim).child("NO SIGNAL")];
-    const blockedList = alerts(tree);
+    const railMark = (status, color) => {
+      const { railMark: file, railText } = STATUS[status];
+      const glyph = railText
+        ? blink(div(), div()).text_color(color)
+        : file && svg(`${UI}${file}`).size(RAIL_MARK).flex_none().text_color(color);
+      if (!glyph) return null;
+      return div().absolute().top(RAIL_HALO_INSET).right(RAIL_HALO_INSET).size(RAIL_HALO).flex_none()
+        .flex().items_center().justify_center().bg(t.chrome).child(glyph);
+    };
 
-    return v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13)
-      .child(header()).child(doubleRule()).child(sectionRow())
-      .child(v_flex().flex_1().min_h(0).overflow_hidden().children(rows))
-      .when(blockedList.length > 0, (el) => el.child(alertBox(blockedList)))
-      .child(footer(counts(tree)));
+    const railWorld = ({ space, agents: members }) =>
+      h_flex().id(`space:${space.id}`).relative().w(RAIL_W).h(RAIL_WORLD_H).flex_none().items_center().justify_center()
+        .when(space.active, (el) => el.bg(t.raised))
+        .cursor_pointer()
+        .tooltip(tooltipOf(space.name.toUpperCase(), STATUS[space.status].word))
+        .accessibility_label(spaceLabel(space, members))
+        .on_click(() => run("space.select", { id: space.id }))
+        .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground))
+        .child(railMark(space.status, tone(STATUS[space.status].iconTone, t)));
+
+    const railUnit = (a, spaceName, tabName) => {
+      const color = tone(STATUS[a.status].iconTone, t);
+      return h_flex().id(`agent:${a.address}`).relative().w(RAIL_W).h(RAIL_UNIT_H).flex_none().items_center().justify_center()
+        .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
+        .cursor_pointer()
+        .tooltip(tooltipOf(a.name.toUpperCase(), STATUS[a.status].word, spaceName.toUpperCase(), tabName.toUpperCase()))
+        .accessibility_label(agentLabel(a))
+        .on_click(() => run("agent.focus", { terminal: a.address }))
+        .child(unit(a.address).size(RAIL_GLYPH).flex_none().text_color(color))
+        .child(railMark(a.status, color));
+    };
+
+    const ornament = () =>
+      v_flex().w(RAIL_W).h(8).flex_none().items_center().justify_center().child(div().w(RAIL_RULE_W).h(1).bg(t.border));
+
+    const rail = () =>
+      v_flex().w(RAIL_W).size_full().overflow_hidden().text_color(t.foreground)
+        .child(
+          h_flex().id("rail:expand").w(RAIL_W).h(52).flex_none().items_center().justify_center().cursor_pointer()
+            .accessibility_label("Expand sidebar")
+            .on_click(() => run("layout.resize", { id: SIDEBAR_ID, px: savedWide() }))
+            .child(svg(`${UI}cog-mark.svg`).size(RAIL_GLYPH).flex_none().text_color(t.muted)),
+        )
+        .child(
+          v_flex().flex_1().min_h(0).overflow_hidden().children(
+            tree.flatMap((node, i) => [
+              ...(i > 0 ? [ornament()] : []),
+              railWorld(node),
+              ...node.agents.map((a) => railUnit(a, node.space.name, a.tabName)),
+            ]),
+          ),
+        );
+
+    const wide = () => {
+      const rows = tree.length
+        ? tree.flatMap((node) => [spaceRow(node), ...node.agents.map((a, i) => agentRow(a, i === node.agents.length - 1))])
+        : [div().p(8).text_color(t.dim).child("NO SIGNAL")];
+      const blockedList = alerts(tree);
+      return v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13)
+        .child(header()).child(doubleRule()).child(sectionRow())
+        .child(v_flex().flex_1().min_h(0).overflow_hidden().children(rows))
+        .when(blockedList.length > 0, (el) => el.child(alertBox(blockedList)))
+        .child(footer(counts(tree)));
+    };
+
+    const measured = this.currentWidth();
+    const narrow = measured != null && isNarrow(measured);
+
+    return div().id("root").size_full().on_size_change((size, cx) => {
+      this.width = size.width / (settings().zoom || 1);
+      cx.notify();
+    }).child(narrow ? rail() : wide());
   }
 
   async close() {
