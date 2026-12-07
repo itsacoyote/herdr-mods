@@ -161,6 +161,34 @@ test("closing one space keeps the other rows' world and unit icons", async () =>
   assert.deepEqual(glyphs(), [worldB, unitB1, unitB2]);
 });
 
+test("a closed space's saved world is removed after two agreeing renders, not one", async () => {
+  const a = space("s1", "alpha");
+  const b = space("s2", "beta");
+  load({ spaces: [a, b], agents: [agent("t1", "s1"), agent("t2", "s2")] });
+  const { render } = await mount(SIDE);
+  render();
+  load({ spaces: [b], agents: [agent("t2", "s2")] });
+  render();
+  assert.ok("s1" in JSON.parse(storage.getItem("icons")).worlds, "dropped after one render");
+  render();
+  const saved = JSON.parse(storage.getItem("icons"));
+  assert.ok(!("s1" in saved.worlds), "kept after two agreeing renders");
+  assert.ok(!("t1" in saved.units));
+  assert.ok("s2" in saved.worlds && "t2" in saved.units);
+});
+
+test("an agent missing from agents() but still in terminals() keeps its saved unit across renders", async () => {
+  const a = space("s1", "alpha");
+  load({ spaces: [a], agents: [agent("t1", "s1"), agent("t2", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  mock.agents = [agent("t2", "s1")];
+  render();
+  render();
+  render();
+  assert.deepEqual(JSON.parse(storage.getItem("icons")).units.t1, { space: "s1", unit: 0 });
+});
+
 test("the header + button runs space.new", async () => {
   load({ spaces: [space("s1", "alpha")], agents: [] });
   const { render, click } = await mount(SIDE);
@@ -491,6 +519,26 @@ test("the alert box is a status region that reads the text it shows", async () =
   load({ spaces: [withTab("s1", "forge")], agents: ["t1", "t2", "t3", "t4"].map((n) => blocked(n, "s1")) });
   render();
   assert.ok(mock.labels.alert.includes("4 AGENTS AWAITING ORDERS"));
+});
+
+test("each wide status colours its unit, name and word per the status table", async () => {
+  const rows = [
+    ["working", "wk", ["#c8f7c4", "#c8f7c4", THEME.accent], "WORKING"],
+    ["blocked", "bl", [THEME.blocked, THEME.blocked, THEME.blocked], "ORDERS"],
+    ["done", "dn", [THEME.foreground, THEME.foreground, THEME.muted], "DONE"],
+    ["idle", "id", [THEME.dim, THEME.dim, THEME.dim], "STANDBY"],
+  ];
+  load({ spaces: [space("s1", "alpha")], agents: rows.map(([status, title], i) => agent(`t${i}`, "s1", { status, title })) });
+  const { render } = await mount(SIDE);
+  render();
+  for (const [status, title, [unitColor, nameColor, wordColor], word] of rows) {
+    const nameEl = byText(title.toUpperCase());
+    const row = parentOf(nameEl);
+    const unitBox = row.kids.find((k) => k.path?.includes("/glyph/"));
+    assert.equal(nameEl.calls.text_color[0], nameColor, `${status} name`);
+    assert.equal(byText(word).calls.text_color[0], wordColor, `${status} word`);
+    assert.equal(unitBox.calls.text_color[0], unitColor, `${status} unit`);
+  }
 });
 
 const boxOf = (file) => mock.svgBoxes.find((b) => b.path.endsWith(file));
