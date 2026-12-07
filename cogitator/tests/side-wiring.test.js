@@ -100,11 +100,14 @@ test("nothing is written to storage while checking", async () => {
 });
 
 test("an active space and a focused agent are filled with the raised and selected colors", async () => {
-  load({ spaces: [space("s1", "alpha", { active: true })], agents: [agent("t1", "s1", { focused: true })] });
+  load({
+    spaces: [space("s1", "alpha", { active: true }), space("s2", "beta")],
+    agents: [agent("t1", "s1", { focused: true }), agent("t2", "s1"), agent("t3", "s2")],
+  });
   const { render } = await mount(SIDE);
   render();
-  assert.ok(mock.fills.includes(THEME.raised), "no raised fill");
-  assert.ok(mock.fills.includes(THEME.selected), "no selected fill");
+  assert.equal(mock.fills.filter((c) => c === THEME.raised).length, 1);
+  assert.equal(mock.fills.filter((c) => c === THEME.selected).length, 1);
 });
 
 test("space labels count agents in words", async () => {

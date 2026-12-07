@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { STATUS, TONES, amber, statusOf, tone } from "../mods/cogitator-side/status.js";
 import { agentName, agentOrder, alerts, cleanTitle, counts, isNarrow, pad2, sidebarTree } from "../mods/cogitator-side/model.js";
 
-// theme() is flat at runtime; only themes/*.json nests colors.
 const theme = { foreground: "#9fe8a0", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" };
 
 const tab = (over = {}) => ({ id: "t1", name: "2", named: false, ...over });

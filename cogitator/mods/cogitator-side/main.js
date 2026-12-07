@@ -25,11 +25,11 @@ export default class CogitatorSide extends View {
     };
     const assigned = assignIcons(stored, tree);
     const pruned = pruneIcons(assigned.saved, live, this.previous, machines());
-    this.saved = pruned.saved;
     this.previous = pruned.next;
     if ((assigned.changed || pruned.changed) && !checking()) {
-      localStorage.setItem(ICONS_KEY, JSON.stringify(this.saved));
+      localStorage.setItem(ICONS_KEY, JSON.stringify(pruned.saved));
     }
+    return pruned.saved;
   }
 
   render() {
@@ -37,11 +37,11 @@ export default class CogitatorSide extends View {
     const spaceList = spaces();
     const agentList = agents();
     const tree = sidebarTree(spaceList, agentList);
-    this.syncIcons(tree, spaceList, agentList);
+    const saved = this.syncIcons(tree, spaceList, agentList);
     setAgentOrder(agentOrder(tree));
 
-    const world = (id) => svg(`${GLYPH}${ROSTER.worlds[this.saved.worlds[id]]}.svg`);
-    const unit = (address) => svg(`${GLYPH}${ROSTER.units[this.saved.units[address].unit]}.svg`);
+    const world = (id) => svg(`${GLYPH}${ROSTER.worlds[saved.worlds[id]]}.svg`);
+    const unit = (address) => svg(`${GLYPH}${ROSTER.units[saved.units[address].unit]}.svg`);
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
