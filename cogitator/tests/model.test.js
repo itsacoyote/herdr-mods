@@ -26,6 +26,13 @@ test("statusOf maps the four herdr states and treats anything else as idle", () 
   assert.equal(STATUS.idle.word, "STANDBY");
 });
 
+test("each status has a three-letter short word for the wide rows", () => {
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(STATUS).map(([name, entry]) => [name, entry.short])),
+    { working: "WKG", blocked: "BLK", done: "DNE", idle: "SBY" },
+  );
+});
+
 test("STATUS icons are bare file names", () => {
   for (const [name, entry] of Object.entries(STATUS)) {
     assert.match(entry.icon, /^[\w-]+\.svg$/, name);

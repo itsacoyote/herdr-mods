@@ -311,7 +311,7 @@ test("a sidebar narrower than 160 px shows no name or status-word text", async (
   const { render, text } = await mount(SIDE);
   render();
   const shown = text();
-  for (const word of ["FORGE", "REFACTOR", "SCOUT", "ORDERS", "WORKING", "STANDBY", "DONE", "SPACES", "HERDR", "AWAITING"]) {
+  for (const word of ["FORGE", "REFACTOR", "SCOUT", "ORDERS", "WORKING", "STANDBY", "DONE", "BLK", "WKG", "SBY", "DNE", "SPACES", "HERDR", "AWAITING"]) {
     assert.ok(!shown.includes(word), `${word} shown in the rail`);
   }
   assert.ok(glyphs().length >= 6, "world and unit glyphs missing");
@@ -551,10 +551,10 @@ test("the alert box is a status region that reads the text it shows", async () =
 
 test("each wide status colours its unit, name and word per the status table", async () => {
   const rows = [
-    ["working", "wk", ["#c8f7c4", "#c8f7c4", THEME.accent], "WORKING"],
-    ["blocked", "bl", [THEME.blocked, THEME.blocked, THEME.blocked], "ORDERS"],
-    ["done", "dn", [THEME.foreground, THEME.foreground, THEME.muted], "DONE"],
-    ["idle", "id", [THEME.dim, THEME.dim, THEME.dim], "STANDBY"],
+    ["working", "wk", ["#c8f7c4", "#c8f7c4", THEME.accent], "WKG"],
+    ["blocked", "bl", [THEME.blocked, THEME.blocked, THEME.blocked], "BLK"],
+    ["done", "dn", [THEME.foreground, THEME.foreground, THEME.muted], "DNE"],
+    ["idle", "id", [THEME.dim, THEME.dim, THEME.dim], "SBY"],
   ];
   load({ spaces: [space("s1", "alpha")], agents: rows.map(([status, title], i) => agent(`t${i}`, "s1", { status, title })) });
   const { render } = await mount(SIDE);
@@ -567,6 +567,7 @@ test("each wide status colours its unit, name and word per the status table", as
     assert.equal(byText(word).calls.text_color[0], wordColor, `${status} word`);
     assert.equal(unitBox.calls.text_color[0], unitColor, `${status} unit`);
   }
+  for (const full of ["WORKING", "ORDERS", "DONE", "STANDBY"]) assert.ok(!mock.texts.includes(full), `${full} shown in a row`);
 });
 
 test("each wide status glyph is drawn at its own size", async () => {
@@ -602,7 +603,7 @@ test("a working agent's blinking cursor is tinted accent in the wide row", async
   const { render } = await mount(SIDE);
   mock.textColors = [];
   render();
-  // The WORKING word is the first accent; the cursor is the second.
+  // The WKG word is the first accent; the cursor is the second.
   assert.equal(mock.textColors.filter((c) => c === THEME.accent).length, 2);
 });
 
@@ -705,19 +706,19 @@ test("between 160 and 200 px the wide rows drop the leader and the status word b
   load(rows);
   const { render, text, cx } = await mount(SIDE);
   render();
-  assert.ok(mock.texts.includes("DONE") && mock.texts.includes("ORDERS"));
+  assert.ok(mock.texts.includes("DNE") && mock.texts.includes("BLK"));
   assert.ok(mock.els.some((e) => e.calls.border_dashed), "no leader at 240");
 
   mock.onSize({ width: 199 }, cx);
   render();
-  assert.ok(!mock.texts.includes("DONE") && !mock.texts.includes("ORDERS"), "status word at 199");
+  assert.ok(!mock.texts.includes("DNE") && !mock.texts.includes("BLK"), "status word at 199");
   assert.ok(!mock.els.some((e) => e.calls.border_dashed), "leader at 199");
   assert.ok(mock.svgs.some((p) => p.endsWith("status-done.svg")) && mock.svgs.some((p) => p.endsWith("status-orders.svg")), "glyph lost");
   assert.match(text(), /ALPHA/);
 
   mock.onSize({ width: 200 }, cx);
   render();
-  assert.ok(mock.texts.includes("DONE"), "no word at 200");
+  assert.ok(mock.texts.includes("DNE"), "no word at 200");
 });
 
 test("rows and cells that are not selected turn raised on hover; selected ones do not", async () => {

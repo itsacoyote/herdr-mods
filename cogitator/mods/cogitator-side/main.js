@@ -196,7 +196,7 @@ export default class CogitatorSide extends View {
         .when(!compact, (el) => el.child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader)))
         .when(compact, (el) => el.child(div().flex_1()))
         .child(mark)
-        .when(!compact, (el) => el.child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.word)));
+        .when(!compact, (el) => el.child(div().flex_none().text_size(12).text_color(tone(status.wordTone, t)).child(status.short)));
     };
 
     const alertField = (text, color) => div().text_size(ALERT_BODY).text_color(color).min_w(0).truncate().child(text);
