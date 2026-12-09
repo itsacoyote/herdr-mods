@@ -61,17 +61,86 @@ test("every chrome text tone is at least 4.5:1 on chrome, raised and selected", 
 });
 
 test("every mod icon matches its design copy byte for byte", () => {
-  let count = 0;
   for (const set of ["glyph", "ui"]) {
     const modNames = readdirSync(at("mods", "cogitator-side", "icons", set)).sort();
+    assert.ok(modNames.length > 0, `${set} is empty`);
     assert.deepEqual(modNames, readdirSync(at("design", "icons", set)).sort(), `${set} file lists differ`);
     for (const name of modNames) {
       const mod = readFileSync(at("mods", "cogitator-side", "icons", set, name));
       assert.ok(mod.equals(readFileSync(at("design", "icons", set, name))), `${set}/${name} differs`);
-      count++;
     }
   }
-  assert.equal(count, 28);
+});
+
+const CLASS_GLYPHS = ["forgeworld", "sororitas", "hiveworld", "warworld", "deathworld", "feral", "civilised", "hubfortress", "feudal", "cardinal", "research", "admechknight", "shrine", "imperialknight", "necrontombworld", "hellforge"];
+const MARKER_GLYPHS = Array.from({ length: 16 }, (_, i) => `marker${i + 1}`);
+const NEW_GLYPHS = [...CLASS_GLYPHS, "holyterra", "sacredmars", ...MARKER_GLYPHS];
+const glyphDir = (mod) => at("mods", mod, "icons", "glyph");
+
+test("every new glyph is a 24x24 mask over currentColor with no clipPath, text, filter, style or external reference", () => {
+  assert.equal(NEW_GLYPHS.length, 34);
+  for (const name of NEW_GLYPHS) {
+    const svg = readFileSync(join(glyphDir("cogitator-side"), `${name}.svg`), "utf8");
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 24 24" width="24" height="24">/, name);
+    assert.equal(svg.match(/<mask\b/g)?.length, 1, `${name} mask count`);
+    assert.match(svg, new RegExp(`<mask id="cgm-${name}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">`), name);
+    assert.match(svg, new RegExp(`<rect width="24" height="24" fill="currentColor" mask="url\\(#cgm-${name}\\)"/>`), name);
+    assert.doesNotMatch(svg, /<(clipPath|text|filter|use|image|style|script|foreignObject|linearGradient|radialGradient|pattern)\b/i, name);
+    for (const attr of ["style", "class", "href", "xlink:href", "clip-path", "filter"]) assert.ok(!new RegExp(`\\s${attr}=`).test(svg), `${name} has ${attr}`);
+    assert.deepEqual(svg.match(/url\([^)]*\)/g), [`url(#cgm-${name})`], `${name} references`);
+    assert.doesNotMatch(svg, /inkscape|sodipodi/, name);
+    assert.ok(!/\sid=/.test(svg.replace(/<mask id="cgm-[^"]+"/, "<mask")), `${name} has a stray id`);
+  }
+});
+
+test("every colour inside a glyph's mask is a grey or none, and outside the mask only currentColor", () => {
+  const isGrey = (v) => v === "none" || /^#([0-9a-f])\1\1$/i.test(v) || /^#([0-9a-f]{2})\1\1$/i.test(v);
+  for (const name of NEW_GLYPHS) {
+    const svg = readFileSync(join(glyphDir("cogitator-side"), `${name}.svg`), "utf8");
+    const mask = svg.match(/<mask\b[^>]*>([\s\S]*)<\/mask>/);
+    assert.ok(mask, `${name} has no mask`);
+    const inside = mask[1];
+    const outside = svg.replace(mask[0], "");
+    const paints = [...inside.matchAll(/\s(fill|stroke|stop-color|color)="([^"]*)"/g)];
+    assert.ok(paints.length > 0, `${name} paints nothing`);
+    for (const [, attr, value] of paints) assert.ok(isGrey(value), `${name} ${attr}="${value}" is not a grey`);
+    const outsidePaints = [...outside.matchAll(/\s(fill|stroke|color)="([^"]*)"/g)].map((m) => m[2]);
+    assert.deepEqual(outsidePaints, ["currentColor"], `${name} outside paints`);
+  }
+});
+
+test("the tab bar's Marker glyphs are byte copies of the sidebar's", () => {
+  const side = readdirSync(glyphDir("cogitator-side")).filter((f) => /^marker\d+\.svg$/.test(f)).sort();
+  assert.deepEqual(side, MARKER_GLYPHS.map((n) => `${n}.svg`).sort());
+  assert.deepEqual(readdirSync(glyphDir("cogitator-tabs")).sort(), side);
+  for (const f of side) assert.ok(readFileSync(join(glyphDir("cogitator-tabs"), f)).equals(readFileSync(join(glyphDir("cogitator-side"), f))), f);
+});
+
+test("the three icon credits files are identical and name the source sheet, its author and its terms", () => {
+  const files = [at("mods", "cogitator-side", "icons", "CREDITS.md"), at("design", "icons", "CREDITS.md"), at("mods", "cogitator-tabs", "icons", "CREDITS.md")];
+  const [first, ...rest] = files.map((f) => readFileSync(f));
+  for (const other of rest) assert.ok(first.equals(other), "credits differ");
+  const text = first.toString("utf8");
+  assert.match(text, /wyrmlog\.wyrmworld\.com/);
+  assert.match(text, /Purple Wyrm/);
+  assert.match(text, /TheMightyGoatMan/);
+  assert.match(text, /Free to use, distribute and share/);
+  assert.match(text, /not endorsed by Games Workshop/i);
+  assert.match(text, /one-tint/i);
+});
+
+test("write refuses a file whose digest does not match", async () => {
+  const { checkFiles } = await import("../design/icon-build/write.mjs");
+  const { createHash } = await import("node:crypto");
+  const body = "<svg/>";
+  const good = { sha256: createHash("sha256").update(body).digest("hex"), bytes: Buffer.byteLength(body) };
+  const files = { "marker1.svg": body };
+  assert.deepEqual(checkFiles(files, { "marker1.svg": good }, ["marker1.svg"]), []);
+  assert.ok(checkFiles({ "marker1.svg": body.replace("/", "\\") }, { "marker1.svg": good }, ["marker1.svg"]).some((p) => /sha256/.test(p)));
+  assert.equal(checkFiles(files, { "marker1.svg": { ...good, bytes: 7 } }, ["marker1.svg"]).length, 1);
+  assert.equal(checkFiles(files, {}, ["marker1.svg"]).length, 1);
+  assert.equal(checkFiles({ ...files, "evil.svg": "x" }, { "marker1.svg": good }, ["marker1.svg"]).length > 0, true);
+  assert.equal(checkFiles({}, {}, ["marker1.svg"]).length, 1);
 });
 
 test("every STATUS size is the viewBox of its icon", () => {

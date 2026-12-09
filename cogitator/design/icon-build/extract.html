@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cogitator icon extraction</title>
+<style>
+  body { margin: 0; padding: 20px; background: #0d1410; color: #9fe8a0; font: 13px/1.5 monospace; }
+  #sheet { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+  #error { color: #ff8a8a; white-space: pre-wrap; }
+  #status { margin-bottom: 12px; }
+  button { font: inherit; padding: 6px 12px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; max-width: 1200px; margin-top: 16px; }
+  .cell { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid #2a4730; }
+  .cell small { color: #7fbd83; overflow: hidden; text-overflow: ellipsis; }
+  .g { display: inline-block; flex: none; width: 22px; height: 22px; color: #9fe8a0; }
+  .g svg { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="status">Extracting icons from the sheet…</div>
+<div id="error" role="alert"></div>
+<button id="download" hidden>Download cogitator-icons.json</button>
+<div id="grid"></div>
+<div id="sheet">{{SHEET}}</div>
+<script>
+// Display name on the sheet -> glyph file name.
+const CLASS_ICONS = [
+  ["Forgeworld", "forgeworld"], ["Sororitas", "sororitas"], ["Hive World", "hiveworld"], ["War World", "warworld"],
+  ["Death World", "deathworld"], ["Feral", "feral"], ["Civilised", "civilised"], ["Hub Fortress", "hubfortress"],
+  ["Feudal", "feudal"], ["Cardinal", "cardinal"], ["Research", "research"], ["Admech Knight", "admechknight"],
+  ["Shrine", "shrine"], ["Imperial Knight", "imperialknight"], ["Necron Tomb World", "necrontombworld"], ["Hell Forge", "hellforge"],
+];
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"];
+const CARVE_PX = 0.8; // at 22 px
+const SHAPES = "path,ellipse,circle,rect,polygon,polyline,line";
+const GEOMETRY = {
+  path: ["d"], ellipse: ["cx", "cy", "rx", "ry"], circle: ["cx", "cy", "r"], rect: ["x", "y", "width", "height", "rx", "ry"],
+  polygon: ["points"], polyline: ["points"], line: ["x1", "y1", "x2", "y2"],
+};
+
+const round = (n, places = 3) => String(Number(n.toFixed(places)));
+const numbers = (text, places = 3) => text.replace(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi, (m) => round(Number(m), places));
+
+// Path data is rewritten command by command so compact arc flags ("01.5") survive rounding.
+function roundPath(d) {
+  const out = [];
+  const re = /([MmLlHhVvCcSsQqTtAaZz])|(-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)|[\s,]+/gy;
+  let cmd = null, args = [];
+  const flush = () => { if (cmd) out.push(cmd + args.map((n) => round(n)).join(" ")); };
+  let m, end = 0;
+  while ((m = re.exec(d)) !== null) {
+    end = re.lastIndex;
+    if (m[1]) { flush(); cmd = m[1]; args = []; continue; }
+    if (m[2] === undefined) continue;
+    if (cmd.toUpperCase() === "A" && (args.length % 7 === 3 || args.length % 7 === 4)) {
+      // An arc flag is one digit; the next number may follow without a separator.
+      const digit = m[2][0] === "-" ? null : m[2][0];
+      if (digit !== "0" && digit !== "1") throw new Error("bad arc flag in path data");
+      args.push(Number(digit));
+      if (m[2].length > 1) re.lastIndex -= m[2].length - 1;
+      continue;
+    }
+    args.push(Number(m[2]));
+  }
+  flush();
+  if (end !== d.length) throw new Error(`unparsed path data at ${end}: ${d.slice(end, end + 20)}`);
+  return out.join("");
+}
+
+const mul = (p, q) => [
+  p[0] * q[0] + p[2] * q[1], p[1] * q[0] + p[3] * q[1],
+  p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3],
+  p[0] * q[4] + p[2] * q[5] + p[4], p[1] * q[4] + p[3] * q[5] + p[5],
+];
+const matrixText = (m) => `matrix(${m.slice(0, 4).map((n) => round(n, 5)).join(" ")} ${round(m[4])} ${round(m[5])})`;
+
+// ---------- extraction ----------
+function extract() {
+  const sheet = document.querySelector("#sheet svg");
+  if (!sheet) throw new Error("The page has no inlined sheet.");
+  const S = sheet.getBoundingClientRect();
+  const vb = sheet.viewBox.baseVal;
+  const scale = S.width / vb.width;
+  const rootInv = sheet.getScreenCTM().inverse();
+  const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.x - S.x, y: r.y - S.y, w: r.width, h: r.height }; };
+  const iconsRoot = sheet.querySelector("#g19872");
+  if (!iconsRoot) throw new Error("Icons layer #g19872 not found.");
+  const leaves = [...iconsRoot.querySelectorAll(SHAPES)].map((el) => ({ el, r: rectOf(el) })).filter((l) => l.r.w > 0 && l.r.h > 0);
+  const inside = (l, b) => l.r.x >= b.x && l.r.y >= b.y && l.r.x + l.r.w <= b.x + b.w && l.r.y + l.r.h <= b.y + b.h;
+  const rgb = (c) => c?.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/)?.slice(1).map(Number) ?? null;
+  const lum = (c) => { const v = rgb(c); return v ? (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]) / 255 : null; };
+  const dist = (a, b) => { const x = rgb(a), y = rgb(b); return x && y ? Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) : 0; };
+
+  const pack = (list) => {
+    const parts = list.map(({ el, r }) => {
+      const cs = getComputedStyle(el);
+      const tag = el.tagName.toLowerCase();
+      const m = rootInv.multiply(el.getScreenCTM());
+      const geometry = {};
+      for (const attr of GEOMETRY[tag]) if (el.hasAttribute(attr)) geometry[attr] = el.getAttribute(attr);
+      return {
+        tag, geometry, m: [m.a, m.b, m.c, m.d, m.e, m.f], r,
+        evenodd: cs.fillRule === "evenodd",
+        area: r.w * r.h, k: Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)),
+        fill: cs.fill === "none" || Number(cs.fillOpacity) === 0 ? null : cs.fill,
+        stroke: cs.stroke === "none" || Number(cs.strokeOpacity) === 0 ? null : cs.stroke,
+        sw: cs.stroke === "none" ? 0 : parseFloat(cs.strokeWidth) || 0,
+        bbox: tag === "path" || tag === "ellipse" || tag === "circle" || tag === "rect" ? el.getBBox() : null,
+      };
+    });
+    const x0 = Math.min(...list.map((l) => l.r.x)), y0 = Math.min(...list.map((l) => l.r.y));
+    const x1 = Math.max(...list.map((l) => l.r.x + l.r.w)), y1 = Math.max(...list.map((l) => l.r.y + l.r.h));
+    const side = Math.max(x1 - x0, y1 - y0) * 1.14;
+    const box = [(x0 + x1) / 2 / scale - side / scale / 2, (y0 + y1) / 2 / scale - side / scale / 2, side / scale, side / scale];
+    // Ink is the drawing: pure black on a coloured disc, pure white on a dark marker hex.
+    const isInk = (c) => { const l = lum(c ?? ""); return l !== null && (l < 0.05 || l > 0.9); };
+    for (const p of parts) { p.fillInk = isInk(p.fill); p.strokeInk = isInk(p.stroke); p.ink = p.fill ? p.fillInk : p.strokeInk; }
+    const candidates = parts.filter((p) => !p.ink);
+    if (!candidates.length) throw new Error("An icon has no non-ink part to use as its disc.");
+    const baseArea = Math.max(...candidates.map((p) => p.area));
+    const baseIdx = parts.findIndex((p) => !p.ink && p.area === baseArea);
+    for (const [i, p] of parts.entries()) p.base = !p.ink && (i === baseIdx || p.area >= baseArea * 0.9 || (i < baseIdx && p.area >= baseArea * 0.5));
+    const discRgb = rgb(parts[baseIdx].fill);
+    for (const p of parts) {
+      if (p.base || !p.fill || p.fillInk) continue;
+      const c = rgb(p.fill);
+      if (!c) continue;
+      p.fillInk = discRgb ? Math.hypot(c[0] - discRgb[0], c[1] - discRgb[1], c[2] - discRgb[2]) > 44 : lum(p.fill) > 0.7;
+    }
+    const within = (a, b) => a.r.x >= b.r.x - 0.5 && a.r.y >= b.r.y - 0.5 && a.r.x + a.r.w <= b.r.x + b.r.w + 0.5 && a.r.y + a.r.h <= b.r.y + b.r.h + 0.5;
+    for (const [i, p] of parts.entries()) {
+      if (p.base || !p.fillInk) continue;
+      if (parts.slice(0, i).some((q) => !q.base && q.fillInk && within(p, q) && dist(p.fill, q.fill) > 44)) p.fillInk = false;
+    }
+    const dp = parts[baseIdx], dr = dp.r;
+    const disc = { cx: (dr.x + dr.w / 2) / scale, cy: (dr.y + dr.h / 2) / scale, d: Math.max(dr.w, dr.h) / scale, sw: dp.sw * dp.k, geom: dp.bbox ? Math.max(dp.bbox.width, dp.bbox.height) * dp.k : null };
+    return { parts, box, disc };
+  };
+
+  const byPoint = (cx, cy) => {
+    const hit = leaves.filter((l) => l.r.w < 100 && l.r.h < 100 && cx >= l.r.x && cx <= l.r.x + l.r.w && cy >= l.r.y && cy <= l.r.y + l.r.h);
+    if (!hit.length) return null;
+    const b = hit.reduce((a, c) => (c.r.w * c.r.h > a.r.w * a.r.h ? c : a)).r;
+    const box = { x: b.x - 3, y: b.y - 3, w: b.w + 6, h: b.h + 6 };
+    return pack(leaves.filter((l) => inside(l, box)));
+  };
+  const byGroup = (id) => {
+    const g = sheet.querySelector("#" + id);
+    if (!g) throw new Error(`Group #${id} not found.`);
+    return pack(leaves.filter((l) => g.contains(l.el)));
+  };
+
+  const labelLayer = sheet.querySelector("#g58357");
+  if (!labelLayer) throw new Error("Label layer #g58357 not found.");
+  const labels = [...labelLayer.querySelectorAll("text")].map((t) => ({ s: t.textContent.trim(), r: rectOf(t) }))
+    .filter((t) => t.r.x > 1740 && t.r.x < 1750 && t.r.y > 400 && t.r.y < 4200);
+  const norm = (s) => s.toLowerCase().replace(/\s+/g, " ");
+  const found = {};
+  for (const [display, file] of CLASS_ICONS) {
+    const hits = labels.filter((t) => norm(t.s) === norm(display));
+    if (hits.length !== 1) throw new Error(`Expected exactly one Class label "${display}", found ${hits.length}.`);
+    const icon = byPoint(hits[0].r.x - 380, hits[0].r.y + hits[0].r.h / 2);
+    if (!icon) throw new Error(`No icon found at the Class label "${display}".`);
+    found[file] = icon;
+  }
+  found.holyterra = byGroup("g41927");
+  found.sacredmars = byGroup("g39580");
+  ROMAN.forEach((numeral, i) => {
+    const icon = byPoint(5408 + Math.floor(i / 4) * 119.5, 3871 + (i % 4) * 119.5);
+    if (!icon) throw new Error(`No Marker icon found for ${numeral}.`);
+    found[`marker${i + 1}`] = icon;
+  });
+  return found;
+}
+
+// ---------- one-tint conversion ----------
+// The fitted sheet box maps into 0..24; every part keeps its own composed matrix.
+function glyph(name, icon, kind) {
+  let [x, y, w, h] = icon.box;
+  const { cx, cy, d, sw } = icon.disc;
+  const carvePx = CARVE_PX;
+  if (kind === "class") {
+    w = h = (d + sw + (2 * carvePx * d) / 22) * 1.03;
+    x = cx - w / 2; y = cy - h / 2;
+  }
+  const carve = (carvePx * w) / 22;
+  const s = 24 / w;
+  const fit = [s, 0, 0, s, -x * s, -y * s];
+  const el = (p, attrs) => {
+    const geometry = Object.entries(p.geometry).map(([k, v]) => ` ${k}="${k === "d" ? roundPath(v) : numbers(v)}"`).join("");
+    const rule = p.evenodd ? ' fill-rule="evenodd"' : "";
+    return `<${p.tag}${geometry} fill="${attrs.fill}" stroke="${attrs.stroke}" stroke-width="${round(attrs.width)}" stroke-linejoin="round" stroke-linecap="round"${rule} transform="${matrixText(mul(fit, p.m))}"/>`;
+  };
+  const paint = (p, fill, stroke, extra = 0) => el(p, { fill, stroke, width: (stroke === "none" ? 0 : p.sw) + extra / p.k });
+  const base = icon.parts.filter((p) => p.base);
+  const sym = icon.parts.filter((p) => !p.base);
+  let body = "";
+
+  if (kind === "marker") {
+    for (const p of base) body += paint(p, "#fff", p.stroke ? "#fff" : "none");
+    for (const p of sym) { const c = p.ink ? "#000" : "#fff"; body += paint(p, p.fill ? c : "none", p.stroke ? c : "none"); }
+  } else if (kind === "special") {
+    for (const p of base) body += paint(p, "#000", "#fff", (p.sw || carve) * 0.6 * p.k);
+    for (const p of sym) { const c = p.ink ? "#fff" : "#000"; body += paint(p, p.fill ? c : "none", p.stroke ? c : "none"); }
+  } else {
+    for (const p of base) body += paint(p, p.fill ? "#666" : "none", "#fff", 2 * carve);
+    for (const p of sym) {
+      if (p.fillInk || p.strokeInk) body += el(p, { fill: p.fillInk ? "#000" : "none", stroke: "#000", width: (p.strokeInk ? p.sw : 0) + (2 * carve) / p.k });
+    }
+    for (const p of sym) {
+      const lone = p.fill && !p.fillInk && !p.strokeInk;
+      body += el(p, {
+        fill: p.fillInk ? "#fff" : p.fill ? "#666" : "none",
+        stroke: p.strokeInk ? "#fff" : lone ? "#000" : "none",
+        width: p.strokeInk ? p.sw : lone ? carve / p.k : 0,
+      });
+    }
+    // No clipPath: black everything outside the disc, put back the rim outside it, then carve the rim.
+    const geom = icon.disc.geom ?? d;
+    const R = (geom / 2) * s, X = (cx - x) * s, Y = (cy - y) * s;
+    const rim = R + (sw / 2 + carve) * s;
+    const circle = (r) => `M${round(X - r)} ${round(Y)}a${round(r)} ${round(r)} 0 1 0 ${round(2 * r)} 0a${round(r)} ${round(r)} 0 1 0 ${round(-2 * r)} 0Z`;
+    body += `<path d="M0 0H24V24H0Z${circle(R)}" fill="#000" fill-rule="evenodd"/>`;
+    body += `<path d="${circle(rim)}${circle(R)}" fill="#fff" fill-rule="evenodd"/>`;
+    body += `<circle cx="${round(X)}" cy="${round(Y)}" r="${round(R)}" fill="none" stroke="#000" stroke-width="${round(carve * s)}"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><defs><mask id="cgm-${name}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">${body}</mask></defs><rect width="24" height="24" fill="currentColor" mask="url(#cgm-${name})"/></svg>`;
+}
+
+const kindOf = (name) => (name.startsWith("marker") ? "marker" : name === "holyterra" || name === "sacredmars" ? "special" : "class");
+
+async function digest(text) {
+  const bytes = new TextEncoder().encode(text);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return { sha256: [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join(""), bytes: bytes.length };
+}
+
+async function run() {
+  const icons = extract();
+  document.getElementById("sheet").remove();
+  const files = {};
+  for (const [name, icon] of Object.entries(icons)) files[`${name}.svg`] = glyph(name, icon, kindOf(name));
+  const forbidden = Object.entries(files).filter(([, svg]) => /<text|clipPath|filter=|style=|class=|href=/.test(svg));
+  if (forbidden.length) throw new Error(`Forbidden content in ${forbidden.map(([n]) => n).join(", ")}.`);
+  const digests = {};
+  for (const [file, svg] of Object.entries(files)) digests[file] = await digest(svg);
+  window.ICON_DIGESTS = digests;
+  document.getElementById("grid").innerHTML = Object.entries(files)
+    .map(([file, svg]) => `<div class="cell"><span class="g">${svg}</span><small>${file}</small></div>`).join("");
+  const button = document.getElementById("download");
+  button.hidden = false;
+  button.onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(files)], { type: "application/json" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "cogitator-icons.json" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+  document.getElementById("status").textContent = `${Object.keys(files).length} glyphs ready. Download, then run write.mjs with the JSON and window.ICON_DIGESTS.`;
+}
+
+requestAnimationFrame(() => setTimeout(() => {
+  run().catch((e) => {
+    document.getElementById("status").textContent = "Extraction failed. No download is offered.";
+    document.getElementById("error").textContent = e.stack || String(e);
+  });
+}, 0));
+</script>
+</body>
+</html>
