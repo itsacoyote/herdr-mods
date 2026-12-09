@@ -17,6 +17,8 @@ and keep it outside the repo, for example `$TMPDIR/wyrm/icons.svg`.
 
 Run again on the same sheet and the same bytes come out.
 
+To rebuild `mods/cogitator-side/preview.svg` from the glyphs, run `node design/icon-build/preview.mjs`.
+
 ## What the page does
 
 The conversion runs in the browser because it needs the browser's own geometry (`getComputedStyle`, `getScreenCTM`, `getBoundingClientRect`). Each icon is found on the sheet at its intrinsic size, then converted to a mask over a `currentColor` rect:

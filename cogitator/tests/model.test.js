@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STATUS, TONES, BLINK_RAIL, amber, blink, statusOf, tone } from "../mods/cogitator-side/status.js";
 import { cleanName, shout } from "../mods/cogitator-side/text.js";
-import { agentName, agentOrder, alerts, cleanTitle, counts, homeIcon, isNarrow, pad2, sidebarTree } from "../mods/cogitator-side/model.js";
+import { agentName, agentOrder, alerts, cleanTitle, counts, homeIcon, isNarrow, pad2, sidebarTree, tabRef } from "../mods/cogitator-side/model.js";
 
 const theme = { foreground: "#9fe8a0", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" };
 
@@ -129,8 +129,8 @@ test("counts and alerts report working and blocked agents with their space and t
   );
   assert.deepEqual(counts(tree), { working: 1, orders: 2 });
   assert.deepEqual(alerts(tree), [
-    { name: "needs you", space: "alpha", tab: "2" },
-    { name: "main-tab", space: "alpha", tab: "main-tab" },
+    { name: "needs you", space: "alpha", tab: "2", position: null },
+    { name: "main-tab", space: "alpha", tab: "main-tab", position: null },
   ]);
   assert.deepEqual(counts([]), { working: 0, orders: 0 });
   assert.deepEqual(alerts([]), []);
@@ -300,4 +300,24 @@ test("an agent with no known tab and no valid tab_index has no numeral", () => {
   assert.equal(lone({ tab_index: 0 }), null);
   assert.equal(lone({ tab_index: "2" }), null);
   assert.deepEqual(lone({ tab_index: 4 }), { file: "marker4" });
+});
+
+test("tabRef keeps the name and the position for a named tab", () => {
+  assert.deepEqual(tabRef(2, "build"), { position: 2, name: "build" });
+  assert.deepEqual(tabRef(null, "build"), { position: null, name: "build" });
+});
+
+test("tabRef drops a name that only repeats the position", () => {
+  assert.deepEqual(tabRef(2, "2"), { position: 2, name: null });
+  assert.deepEqual(tabRef(2, ""), { position: 2, name: null });
+  assert.deepEqual(tabRef(null, ""), { position: null, name: null });
+});
+
+test("alert entries carry their tab's position", () => {
+  const tree = sidebarTree(
+    [space({ tabs: [tab({ id: "t1", index: 2, name: "build", named: true })] })],
+    [agent({ status: "blocked", tab: "t1", title: "x" })],
+  );
+  assert.equal(alerts(tree)[0].position, 2);
+  assert.equal(alerts(tree)[0].tab, "build");
 });

@@ -468,8 +468,8 @@ test("a rail agent's tooltip reads name, status, space and tab", async () => {
   narrow();
   const { render } = await mount(SIDE);
   render();
-  assert.equal(mock.tooltips["agent:t1"], joinFields("REFACTOR", "ORDERS", "FORGE", "FORGE"));
-  assert.equal(mock.tooltips["agent:t4"], joinFields("BUILD", "WORKING", "BETA", ""));
+  assert.equal(mock.tooltips["agent:t1"], joinFields("REFACTOR", "ORDERS", "FORGE", "TAB 1", "FORGE"));
+  assert.equal(mock.tooltips["agent:t4"], joinFields("BUILD", "WORKING", "BETA", "TAB 2"));
 });
 
 test("a rail world's tooltip reads space name and status", async () => {
@@ -487,7 +487,7 @@ test("a title cannot add a status word or break out of its isolate", async () =>
   render();
   const tip = mock.tooltips["agent:t1"];
   assert.ok(tip.includes(` · ${isolate("STANDBY")} · `));
-  assert.equal(tip.split("⁩").length, 5, "extra isolate terminator from the title");
+  assert.equal(tip.split("⁩").length, 6, "extra isolate terminator from the title");
 });
 
 test("the rail cog restores the saved wide width or 240", async () => {
@@ -700,12 +700,57 @@ test("each rail corner mark is drawn at its own size", async () => {
   assert.deepEqual([boxOf("rail-mark-done.svg").w, boxOf("rail-mark-done.svg").h], [8, 8]);
 });
 
-test("an alert line is separate fields: name, a dot, space, TAB, tab", async () => {
+test("an alert line is separate fields: name, a dot, space, TAB, position, a dot, tab name", async () => {
   load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
   const { render } = await mount(SIDE);
   render();
   const body = mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
-  assert.deepEqual(body.slice(0, 5), ["REFACTOR", "·", "FORGE", "TAB", "FORGE"]);
+  assert.deepEqual(body.slice(0, 7), ["REFACTOR", "·", "FORGE", "TAB", "1", "·", "FORGE"]);
+});
+
+const namedTab = (name, extra = {}) =>
+  load({
+    spaces: [space("s1", "forge", { tabs: [{ id: "s1-tab", name, index: 2, ...extra }] })],
+    agents: [blocked("t1", "s1", { title: "refactor" })],
+  });
+const tabPart = () => mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 4, mock.texts.findIndex((s) => s.endsWith(" WORKING")));
+
+test("the alert line names the tab by position and name", async () => {
+  namedTab("build", { named: true });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(tabPart(), ["TAB", "2", "·", "BUILD"]);
+  assert.ok(mock.labels.alert.includes("FORGE TAB 2 · BUILD"), mock.labels.alert);
+});
+
+test("an unnamed tab's alert line shows only its position", async () => {
+  for (const name of ["2", ""]) {
+    mock.reset();
+    namedTab(name);
+    const { render } = await mount(SIDE);
+    render();
+    assert.deepEqual(tabPart(), ["TAB", "2"]);
+    assert.ok(mock.labels.alert.endsWith("FORGE TAB 2"), mock.labels.alert);
+  }
+});
+
+test("an alert for a tab with no known position shows TAB and the name", async () => {
+  load({
+    spaces: [space("s1", "forge", { tabs: [{ id: "s1-tab", name: "build", named: true }] })],
+    agents: [blocked("t1", "s1", { title: "refactor" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(tabPart(), ["TAB", "BUILD"]);
+  assert.ok(mock.labels.alert.endsWith("FORGE TAB BUILD"), mock.labels.alert);
+});
+
+test("the rail hover card names the agent's tab by position and name", async () => {
+  mock.layout = sidebarLayout(44);
+  namedTab("build", { named: true });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.tooltips["agent:t1"], joinFields("BUILD", "ORDERS", "FORGE", "TAB 2", "BUILD"));
 });
 
 test("a working agent's blinking cursor is tinted accent in the wide row", async () => {

@@ -82,7 +82,7 @@ See `reference/png/02-wide-sidebar.png`. From top to bottom:
    - A 1 px tree line at x = 21 links the agent to its space, with a horizontal tick at mid-row; on the last agent the vertical line stops at mid-row.
    - Then the Marker (22 px), tinted with the status tone, the name, a dotted leader (`#3f6d46`), and the status glyph + word.
    - The selected agent gets the `selected` fill plus four 5 px accent corner brackets.
-6. **Alert box:** only while at least one agent is blocked. Amber 1 px border, triangle + "AWAITING ORDERS", and a body line naming the agent, space and tab. If several are blocked, list them or count them. It sits just above the footer.
+6. **Alert box:** only while at least one agent is blocked. Amber 1 px border, triangle + "AWAITING ORDERS", and a body line naming the agent, space and tab (`TAB 2 · BUILD`; `TAB 2` for a tab with no name of its own). If several are blocked, list them or count them. It sits just above the footer.
 7. A double rule.
 8. **Footer (36 px):** "2 WORKING · 1 ORDERS" (the ORDERS part in amber) and a collapse-to-rail button.
 
@@ -93,7 +93,7 @@ See `03-rail.png`.
 - **Per space:** the space icon in a 32 px cell, then that space's agents in 44×30 cells, each Marker centred at 22 px.
 - **Corner marks:** placed at (31, 1) with a 1 px `chrome` halo behind them.
 - **Separators:** a small ornament rule between spaces.
-- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB NAME" (the hover card and the alert box still name the tab by its name), and is framed with 4 px amber corner brackets when the agent is blocked.
+- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB 2 · TAB NAME" (`TAB 2` alone for a tab with no name of its own; the alert box names the tab the same way), and is framed with 4 px amber corner brackets when the agent is blocked.
 
 ### Tab bar (30 px, across the top of the work area)
 See `04-tab-bar.png`.
@@ -133,7 +133,7 @@ See `01-full-window.png`.
 - **Markers:** marker1 to marker16. Position 17 and above has no glyph: the number is drawn as text in the same cell, in the UI font (11 px in tabs).
 
 **Assigning icons.**
-- A space takes one of the 16 Class icons, in a least-used rotation. The choice is saved per space. Old saved agent choices still load but are not used.
+- A space takes one of the 16 Class icons, in a least-used rotation. The choice is saved per space. Old saved agent choices are ignored and dropped the next time the choices are saved.
 - A local space whose first terminal is in the home folder shows Holy Terra. If it is in `<home>/github` it shows Sacred Mars. The first terminal is the first terminal pane of the tab with the lowest position. The match is exact. It is worked out on every render and never saved. A space on another machine always uses the rotation.
 - An agent shows the Marker of its tab's position, tinted with its status tone (amber when blocked). An unknown position leaves the cell empty.
 

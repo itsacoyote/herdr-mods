@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, machines, panes, home, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX, NAME_MAX, homeIcon } from "./model.js";
+import { sidebarTree, agentOrder, pad2, alerts, tabRef, counts, isNarrow, NARROW_PX, NAME_MAX, homeIcon } from "./model.js";
 import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
 import { STATUS, TONES, BLINK_RAIL, tone, blink, amber } from "./status.js";
@@ -67,6 +67,13 @@ const sidebarPx = () => {
 const isolate = (text) => `\u2068${text}\u2069`;
 const caps = (text) => shout(text, NAME_MAX);
 const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
+
+// Without a position the name carries the "TAB" word itself, as one string.
+const tabWords = ({ position, name }) => {
+  const shown = name === null ? null : caps(name);
+  if (position === null) return shown === null ? [] : [`TAB ${shown}`];
+  return shown === null ? [`TAB ${position}`] : [`TAB ${position}`, shown];
+};
 
 // The saved value comes from storage, so it is validated before it becomes a width.
 const savedWide = () => {
@@ -209,20 +216,24 @@ export default class CogitatorSide extends View {
     };
 
     const alertField = (text, color) => div().text_size(ALERT_BODY).text_color(color).min_w(0).truncate().child(text);
-    const alertLine = ({ name, space: spaceName, tab }) =>
+    const alertLine = ({ name, space: spaceName, tab, position }) => {
+      const ref = tabRef(position, tab);
       // Separate children: untrusted names must not affect each other's text direction.
-      h_flex().gap(6).items_center().min_w(0)
+      return h_flex().gap(6).items_center().min_w(0)
         .child(alertField(caps(name), warn))
         .child(alertField("·", t.muted).flex_none())
         .child(alertField(caps(spaceName), t.muted))
         .child(alertField("TAB", t.muted).flex_none())
-        .child(alertField(caps(tab), t.muted));
+        .when(ref.position !== null, (el) => el.child(alertField(String(ref.position), t.muted).flex_none()))
+        .when(ref.position !== null && ref.name !== null, (el) => el.child(alertField("·", t.muted).flex_none()))
+        .when(ref.name !== null, (el) => el.child(alertField(caps(ref.name), t.muted)));
+    };
 
     const alertBox = (list) => {
       const asCount = list.length > ALERT_LIST_MAX;
       const label = asCount
         ? `${list.length} AGENTS AWAITING ORDERS`
-        : list.map(({ name, space: spaceName, tab }) => `${caps(name)} · ${caps(spaceName)} TAB ${caps(tab)}`).join(". ");
+        : list.map(({ name, space: spaceName, tab, position }) => [`${caps(name)} · ${caps(spaceName)}`, tabWords(tabRef(position, tab)).join(" · ")].join(" ").trim()).join(". ");
       return v_flex().id("alert").role("status").accessibility_label(`AWAITING ORDERS. ${label}`).mx(10).mb(12).px(11).pt(9).pb(10).gap(6).flex_none().border_1().border_color(warn)
         .child(
           h_flex().gap(8).items_center()
@@ -264,14 +275,14 @@ export default class CogitatorSide extends View {
         .tooltip(tooltipOf(caps(space.name), STATUS[space.status].word))
         .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground));
 
-    const railAgent = (a, spaceName, tabName) => {
+    const railAgent = (a, spaceName) => {
       const color = tone(STATUS[a.status].iconTone, t);
       const mark = railMark(a.status, color);
       return pressable(h_flex().relative().w_full().h(RAIL_AGENT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .when(!a.focused, hoverRaised)
-        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
+        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), ...tabWords(tabRef(a.position, a.tabName))))
         .child(markerCell(a.numeral, color, RAIL_GLYPH))
         .when(mark !== null, (el) => el.child(mark));
     };
@@ -292,7 +303,7 @@ export default class CogitatorSide extends View {
             tree.flatMap((node, i) => [
               ...(i > 0 ? [ornament()] : []),
               railWorld(node),
-              ...node.agents.map((a) => railAgent(a, node.space.name, a.tabName)),
+              ...node.agents.map((a) => railAgent(a, node.space.name)),
             ]),
           ),
         );

@@ -91,9 +91,17 @@ export function counts(tree) {
   };
 }
 
+// Herdr names an unnamed tab by its position, so a name that only repeats it adds nothing.
+export const tabRef = (position, name) => ({
+  position,
+  name: name && name !== String(position) ? name : null,
+});
+
 export const alerts = (tree) =>
   tree.flatMap((node) =>
-    node.agents.filter((agent) => agent.status === "blocked").map((agent) => ({ name: agent.name, space: node.space.name, tab: agent.tabName })),
+    node.agents
+      .filter((agent) => agent.status === "blocked")
+      .map((agent) => ({ name: agent.name, space: node.space.name, tab: agent.tabName, position: agent.position })),
   );
 
 export const isNarrow = (px) => px < NARROW_PX;
