@@ -166,6 +166,13 @@ test("a 17th tab shows 17 as text in the Marker cell", async () => {
   assert.equal(cell.kids.find((k) => k.calls.text_size).calls.text_size[0], 11);
 });
 
+test("a 3-digit text numeral is clipped to its Marker cell", async () => {
+  mock.spaces = [space(tabsOf(100))];
+  const { render } = await mount(TABS);
+  render();
+  assert.ok(markerCell("tab:t100").calls.overflow_hidden, "marker cell does not clip");
+});
+
 test("a tab with no valid position draws an empty Marker cell", async () => {
   mock.spaces = [space([tab("t1", 0), tab("t2", undefined)])];
   const { render } = await mount(TABS);

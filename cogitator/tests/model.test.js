@@ -117,6 +117,12 @@ test("agentOrder lists every agent in sidebar order", () => {
   assert.deepEqual(agentOrder(tree), ["y", "x", "z"]);
 });
 
+test("an agent's numeral follows its tab's index over the agent's own tab_index", () => {
+  const [node] = sidebarTree([space({ tabs: [tab({ id: "t1", index: 2 })] })], [agent({ tab: "t1", tab_index: 1 })]);
+  assert.deepEqual(node.agents[0].numeral, { file: "marker2" });
+  assert.equal(node.agents[0].position, 2);
+});
+
 test("counts and alerts report working and blocked agents with their space and tab", () => {
   const tree = sidebarTree(
     [space({ tabs: [tab({ id: "t1", name: "main-tab", named: true }), tab({ id: "t2", name: "2" })] })],

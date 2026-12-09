@@ -189,6 +189,17 @@ test("a space whose first terminal is at home shows Holy Terra in the row and th
   assert.deepEqual(await rowAndRailGlyphs(), [["holyterra.svg"], ["holyterra.svg"]]);
 });
 
+test("the space icon is tinted with the foreground colour in the row and the rail", async () => {
+  atHome("s1", "/home/u");
+  load({ spaces: [homeSpace("s1")], agents: [] });
+  const { render } = await mount(SIDE);
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayout(px);
+    render();
+    assert.deepEqual(boxesOf("holyterra.svg").map((b) => b.calls.text_color[0]), [THEME.foreground], `${px} px`);
+  }
+});
+
 test("a space at home/github shows Sacred Mars", async () => {
   atHome("s1", "/home/u/github");
   load({ spaces: [homeSpace("s1")], agents: [] });
