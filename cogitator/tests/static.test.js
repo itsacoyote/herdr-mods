@@ -156,7 +156,7 @@ test("every STATUS size is the viewBox of its icon", () => {
 });
 
 test("every roster name has a 24x24 glyph and every status icon exists", () => {
-  for (const name of [...ROSTER.worlds, ...ROSTER.units]) {
+  for (const name of ROSTER.worlds) {
     const svg = read("mods", "cogitator-side", "icons", "glyph", `${name}.svg`);
     assert.match(svg, /viewBox="0 0 24 24"/, name);
     assert.match(svg, /width="24"/, name);

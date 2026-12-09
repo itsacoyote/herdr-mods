@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
+import { spaces, agents, machines, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
 import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX, NAME_MAX } from "./model.js";
 import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
@@ -84,15 +84,11 @@ export default class CogitatorSide extends View {
     return this.width ?? sidebarPx();
   }
 
-  syncIcons(tree, spaceList, agentList) {
+  syncIcons(tree, spaceList) {
     // Read every render: other windows showing this mod share the stored value.
     const stored = parseSaved(localStorage.getItem(ICONS_KEY));
     // pruneIcons keeps these by reference as the next pass's baseline, so they must be fresh every render.
-    const live = {
-      spaces: new Set(spaceList.map((s) => s.id)),
-      terminals: new Set(terminals().map((t) => t.address)),
-      agents: new Set(agentList.map((a) => a.address)),
-    };
+    const live = { spaces: new Set(spaceList.map((s) => s.id)) };
     const assigned = assignIcons(stored, tree);
     const pruned = pruneIcons(assigned.saved, live, this.previous, machines());
     this.previous = pruned.next;
@@ -107,11 +103,10 @@ export default class CogitatorSide extends View {
     const spaceList = spaces();
     const agentList = agents();
     const tree = sidebarTree(spaceList, agentList);
-    const saved = this.syncIcons(tree, spaceList, agentList);
+    const saved = this.syncIcons(tree, spaceList);
     setAgentOrder(agentOrder(tree));
 
     const world = (id) => svg(`${GLYPH}${ROSTER.worlds[saved.worlds[id]]}.svg`);
-    const unit = (address) => svg(`${GLYPH}${ROSTER.units[saved.units[address].unit]}.svg`);
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
@@ -173,6 +168,8 @@ export default class CogitatorSide extends View {
     };
     const brackets = () => [true, false].flatMap((top) => [true, false].map((left) => bracket(top, left)));
 
+    const emptyCell = (size) => div().size(size).flex_none();
+
     const glyphCell = (glyph) =>
       h_flex().w(GLYPH_CELL_W).h(GLYPH_CELL_H).flex_none().items_center().justify_center().child(glyph);
 
@@ -191,7 +188,7 @@ export default class CogitatorSide extends View {
         .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
-        .child(unit(a.address).size(22).flex_none().text_color(iconColor))
+        .child(emptyCell(22))
         .child(div().min_w(0).truncate().text_size(NAME_TEXT).text_color(tone(status.nameTone, t)).child(caps(a.name)))
         .when(!compact, (el) => el.child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader)))
         .when(compact, (el) => el.child(div().flex_1()))
@@ -263,7 +260,7 @@ export default class CogitatorSide extends View {
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .when(!a.focused, hoverRaised)
         .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
-        .child(unit(a.address).size(RAIL_GLYPH).flex_none().text_color(color))
+        .child(emptyCell(RAIL_GLYPH))
         .when(mark !== null, (el) => el.child(mark));
     };
 
