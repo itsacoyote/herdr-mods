@@ -745,6 +745,17 @@ test("an alert for a tab with no known position shows TAB and the name", async (
   assert.ok(mock.labels.alert.endsWith("FORGE TAB BUILD"), mock.labels.alert);
 });
 
+test("an alert for a tab with no position and no name names no tab", async () => {
+  load({
+    spaces: [space("s1", "forge", { tabs: [{ id: "s1-tab", name: "" }] })],
+    agents: [blocked("t1", "s1", { title: "refactor" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(tabPart(), []);
+  assert.ok(mock.labels.alert.endsWith("FORGE"), mock.labels.alert);
+});
+
 test("the rail hover card names the agent's tab by position and name", async () => {
   mock.layout = sidebarLayout(44);
   namedTab("build", { named: true });

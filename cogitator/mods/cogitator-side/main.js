@@ -223,7 +223,7 @@ export default class CogitatorSide extends View {
         .child(alertField(caps(name), warn))
         .child(alertField("·", t.muted).flex_none())
         .child(alertField(caps(spaceName), t.muted))
-        .child(alertField("TAB", t.muted).flex_none())
+        .when(ref.position !== null || ref.name !== null, (el) => el.child(alertField("TAB", t.muted).flex_none()))
         .when(ref.position !== null, (el) => el.child(alertField(String(ref.position), t.muted).flex_none()))
         .when(ref.position !== null && ref.name !== null, (el) => el.child(alertField("·", t.muted).flex_none()))
         .when(ref.name !== null, (el) => el.child(alertField(caps(ref.name), t.muted)));
