@@ -2,7 +2,7 @@
   "id": "root",
   "type": "row",
   "title": "Cogitator",
-  "preview": "layouts/cogitator.png",
+  "preview": "mods/cogitator-side/preview.svg",
   "theme": "cogitator",
   "ui_font": "Share Tech Mono",
   "background": "chrome",

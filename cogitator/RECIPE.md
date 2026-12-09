@@ -36,7 +36,7 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
 
 - `design/`: the design handoff. `HANDOFF.md`, `tokens.json` and the `icons/` pictures. The mods' icons are byte copies of the pictures in `design/icons/`.
 - Fonts: Share Tech Mono and Cinzel, under the SIL Open Font License 1.1. The license files are in `mods/cogitator-side/fonts/`.
-- `layouts/cogitator.json`: `root` is a row with `theme: "cogitator"`, `ui_font: "Share Tech Mono"`, `background: "chrome"`, `preview: "layouts/cogitator.png"`. Children:
+- `layouts/cogitator.json`: `root` is a row with `theme: "cogitator"`, `ui_font: "Share Tech Mono"`, `background: "chrome"`, `preview: "mods/cogitator-side/preview.svg"` (a drawn picture of the layout with names as bars, so it installs with the sidebar mod). Children:
   - `sidebar`: a column, `size: { px: 240 }`, `min: 44`, `resizable: true`, holding one block `sidebar-body` with `content: { mod: "cogitator-side" }` and no props.
   - `work`: a column with `resizable: false`. It holds the block `tabs` (`size: { px: 30 }`, `content: { mod: "cogitator-tabs" }`) and the block `main` (the active tab's panes, with `header: { content: { mod: "pane" } }`, `focus: { width: 1, color: "accent" }`, `lone: true`).
 - `themes/cogitator.json`: the theme the layout names.

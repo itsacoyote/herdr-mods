@@ -369,6 +369,15 @@ test("the layout sets no terminal font and no keys.json ships", () => {
   assert.equal(existsSync(at("keys.json")), false);
 });
 
+test("the layout preview is a self-contained svg inside a mod folder", () => {
+  const preview = layout().preview;
+  assert.match(preview, /^mods\/cogitator-side\/[\w-]+\.svg$/, "the preview must install with the sidebar mod");
+  assert.ok(existsSync(at(preview)), `${preview} is missing`);
+  const svg = read(preview);
+  assert.match(svg, /^<svg [^>]*viewBox="0 0 320 200"/);
+  assert.equal(/<image|<script|href=|url\((?!#)|<text/.test(svg), false, "no external references, scripts or text");
+});
+
 test("chrome text color matches the terminal foreground", () => {
   // Herdr derives chrome text from colors.foreground, not the top-level foreground.
   assert.equal(theme.colors.foreground, theme.foreground);
