@@ -4,7 +4,7 @@ import { ROSTER, machineOf, parseSaved, assignIcons, pruneIcons } from "../mods/
 
 const empty = () => ({ worlds: {} });
 const space = (id, machine = null) => ({ id, name: id, machine, active: false, status: null });
-const entry = (sp, ...addresses) => ({ space: space(sp), agents: addresses.map((address) => ({ address })) });
+const entry = (sp) => ({ space: space(sp) });
 const live = ({ spaces = [] } = {}) => ({ spaces: new Set(spaces) });
 const ready = (...names) => names.map((name) => ({ name, layout: "ready" }));
 
@@ -26,11 +26,11 @@ test("a new space takes the first world no saved space uses", () => {
 });
 
 test("closing a space keeps every other space's world", () => {
-  const start = assignIcons(empty(), [entry("s1", "a", "b"), entry("s2", "c", "d"), entry("s3", "e")]).saved;
-  const after = assignIcons(start, [entry("s1", "a", "b"), entry("s3", "e")]);
+  const start = assignIcons(empty(), [entry("s1"), entry("s2"), entry("s3")]).saved;
+  const after = assignIcons(start, [entry("s1"), entry("s3")]);
   assert.equal(after.changed, false);
   assert.deepEqual(after.saved, start);
-  const grown = assignIcons(start, [entry("s1", "a", "b", "f"), entry("s3", "e")]).saved;
+  const grown = assignIcons(start, [entry("s1"), entry("s3")]).saved;
   assert.equal(grown.worlds.s1, start.worlds.s1);
   assert.equal(grown.worlds.s3, start.worlds.s3);
 });
@@ -42,7 +42,7 @@ test("the 17th space wraps to the least-used world", () => {
 });
 
 test("assigned and pruned values carry no units key", () => {
-  const assigned = assignIcons(empty(), [entry("s1", "a")]);
+  const assigned = assignIcons(empty(), [entry("s1")]);
   assert.deepEqual(Object.keys(assigned.saved), ["worlds"]);
   const l = live({ spaces: ["s1"] });
   const prev = pruneIcons(assigned.saved, l, null, ready(null)).next;
@@ -143,6 +143,15 @@ test("a machine/ prefixed space is pruned only when that machine is listed and r
   assert.deepEqual(r.saved, empty());
 });
 
+test("a ready machine with no live spaces keeps its worlds while another machine has spaces", () => {
+  const saved = { worlds: { "vps/s1": 0, s2: 1 } };
+  const l = live({ spaces: ["s2"] });
+  const prev = pruneIcons(saved, l, null, ready(null, "vps")).next;
+  const r = pruneIcons(saved, live({ spaces: ["s2"] }), prev, ready(null, "vps"));
+  assert.equal(r.changed, false);
+  assert.equal(r.saved.worlds["vps/s1"], 0);
+});
+
 test("sixteen stale entries and one open space still give a new space an unused world", () => {
   const worlds = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`old${i}`, i]));
   const { saved } = assignIcons({ worlds }, [entry("open")]);
@@ -152,7 +161,7 @@ test("sixteen stale entries and one open space still give a new space an unused 
 });
 
 test("changed is false when assignment and pruning change nothing", () => {
-  const tree = [entry("s1", "a", "b")];
+  const tree = [entry("s1")];
   const { saved } = assignIcons(empty(), tree);
   assert.equal(assignIcons(saved, tree).changed, false);
   const l = live({ spaces: ["s1"] });
@@ -165,7 +174,7 @@ test("changed is false when assignment and pruning change nothing", () => {
 
 test("assignIcons does not modify the saved value it is given", () => {
   const start = empty();
-  assignIcons(start, [entry("s1", "a")]);
+  assignIcons(start, [entry("s1")]);
   assert.deepEqual(start, empty());
 });
 

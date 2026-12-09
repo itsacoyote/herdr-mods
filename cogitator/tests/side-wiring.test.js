@@ -20,7 +20,6 @@ const agent = (address, spaceId, extra = {}) => ({
 const load = ({ spaces, agents }) => {
   mock.spaces = spaces;
   mock.agents = agents;
-  mock.terminals = agents.map((a) => ({ address: a.address }));
 };
 const glyphs = () => mock.svgs.filter((p) => p.includes("/glyph/")).map((p) => p.split("/").pop());
 
