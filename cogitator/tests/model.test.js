@@ -85,13 +85,13 @@ test("sidebarTree keeps spaces() order and puts each agent under its space with 
     {
       space: { id: "s2", name: "beta", machine: null, active: true, status: "working" },
       agents: [
-        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy", numeral: null, position: null },
-        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy", numeral: null, position: null },
+        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null },
+        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null },
       ],
     },
     {
       space: { id: "s1", name: "alpha", machine: null, active: false, status: "idle" },
-      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2", numeral: null, position: null }],
+      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2", tabNamed: false, numeral: null, position: null }],
     },
   ]);
   assert.deepEqual(sidebarTree([], agents), []);
@@ -129,8 +129,8 @@ test("counts and alerts report working and blocked agents with their space and t
   );
   assert.deepEqual(counts(tree), { working: 1, orders: 2 });
   assert.deepEqual(alerts(tree), [
-    { name: "needs you", space: "alpha", tab: "2", position: null },
-    { name: "main-tab", space: "alpha", tab: "main-tab", position: null },
+    { name: "needs you", space: "alpha", tab: "2", named: false, position: null },
+    { name: "main-tab", space: "alpha", tab: "main-tab", named: true, position: null },
   ]);
   assert.deepEqual(counts([]), { working: 0, orders: 0 });
   assert.deepEqual(alerts([]), []);
@@ -305,6 +305,11 @@ test("an agent with no known tab and no valid tab_index has no numeral", () => {
 test("tabRef keeps the name and the position for a named tab", () => {
   assert.deepEqual(tabRef(2, "build"), { position: 2, name: "build" });
   assert.deepEqual(tabRef(null, "build"), { position: null, name: "build" });
+});
+
+test("tabRef follows TabInfo.named when Herdr reports it", () => {
+  assert.deepEqual(tabRef(2, "2", true), { position: 2, name: "2" });
+  assert.deepEqual(tabRef(2, "build", false), { position: 2, name: null });
 });
 
 test("tabRef drops a name that only repeats the position", () => {

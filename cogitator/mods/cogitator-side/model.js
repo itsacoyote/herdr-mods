@@ -72,6 +72,7 @@ export function sidebarTree(spaces, agents) {
           focused: Boolean(agent.focused),
           tab: agent.tab,
           tabName: cleanName(tab?.name ?? agent.tab_name, NAME_MAX) ?? "",
+          tabNamed: typeof tab?.named === "boolean" ? tab.named : null,
           numeral,
           position: numeral ? index : null,
         };
@@ -91,17 +92,17 @@ export function counts(tree) {
   };
 }
 
-// Herdr names an unnamed tab by its position, so a name that only repeats it adds nothing.
-export const tabRef = (position, name) => ({
+// Without TabInfo.named, fall back to Herdr naming an unnamed tab by its position.
+export const tabRef = (position, name, named = null) => ({
   position,
-  name: name && name !== String(position) ? name : null,
+  name: name && (named ?? name !== String(position)) ? name : null,
 });
 
 export const alerts = (tree) =>
   tree.flatMap((node) =>
     node.agents
       .filter((agent) => agent.status === "blocked")
-      .map((agent) => ({ name: agent.name, space: node.space.name, tab: agent.tabName, position: agent.position })),
+      .map((agent) => ({ name: agent.name, space: node.space.name, tab: agent.tabName, named: agent.tabNamed, position: agent.position })),
   );
 
 export const isNarrow = (px) => px < NARROW_PX;

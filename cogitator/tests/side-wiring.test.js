@@ -723,6 +723,14 @@ test("the alert line names the tab by position and name", async () => {
   assert.ok(mock.labels.alert.includes("FORGE TAB 2 · BUILD"), mock.labels.alert);
 });
 
+test("a tab the user named after its position keeps that name in the alert line", async () => {
+  namedTab("2", { named: true });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(tabPart(), ["TAB", "2", "·", "2"]);
+  assert.ok(mock.labels.alert.endsWith("FORGE TAB 2 · 2"), mock.labels.alert);
+});
+
 test("an unnamed tab's alert line shows only its position", async () => {
   for (const name of ["2", ""]) {
     mock.reset();

@@ -54,7 +54,7 @@ export default class CogitatorTabs extends View {
         .child(svg(`${UI}${icon}`).w(w).h(h).flex_none().text_color(color(tone)));
 
     const markerCell = (marker) =>
-      h_flex().w(MARKER_PX).h(MARKER_PX).flex_none().items_center().justify_center()
+      h_flex().w(MARKER_PX).h(MARKER_PX).flex_none().items_center().justify_center().overflow_hidden()
         .when(Boolean(marker?.file), (el) => el.child(svg(`${GLYPH}${marker.file}.svg`).size(MARKER_PX).flex_none()))
         .when(Boolean(marker?.text), (el) => el.child(div().text_size(MARKER_TEXT).whitespace_nowrap().child(marker.text)));
 

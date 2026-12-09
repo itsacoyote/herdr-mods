@@ -68,12 +68,14 @@ const isolate = (text) => `\u2068${text}\u2069`;
 const caps = (text) => shout(text, NAME_MAX);
 const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
 
-// Without a position the name carries the "TAB" word itself, as one string.
-const tabWords = ({ position, name }) => {
-  const shown = name === null ? null : caps(name);
-  if (position === null) return shown === null ? [] : [`TAB ${shown}`];
-  return shown === null ? [`TAB ${position}`] : [`TAB ${position}`, shown];
+// Groups are joined by " · "; without a position the name joins the "TAB" group.
+const fixedWord = (text) => ({ text, fixed: true });
+const tabGroups = ({ position, name }) => {
+  const shown = name === null ? [] : [{ text: caps(name), fixed: false }];
+  if (position === null) return shown.length ? [[fixedWord("TAB"), ...shown]] : [];
+  return [[fixedWord("TAB"), fixedWord(String(position))], ...(shown.length ? [shown] : [])];
 };
+const tabWords = (ref) => tabGroups(ref).map((group) => group.map((word) => word.text).join(" "));
 
 // The saved value comes from storage, so it is validated before it becomes a width.
 const savedWide = () => {
@@ -216,24 +218,23 @@ export default class CogitatorSide extends View {
     };
 
     const alertField = (text, color) => div().text_size(ALERT_BODY).text_color(color).min_w(0).truncate().child(text);
-    const alertLine = ({ name, space: spaceName, tab, position }) => {
-      const ref = tabRef(position, tab);
-      // Separate children: untrusted names must not affect each other's text direction.
-      return h_flex().gap(6).items_center().min_w(0)
+    const tabFields = (ref) =>
+      tabGroups(ref)
+        .flatMap((group, i) => (i ? [fixedWord("·"), ...group] : group))
+        .map((word) => (word.fixed ? alertField(word.text, t.muted).flex_none() : alertField(word.text, t.muted)));
+    // Separate children: untrusted names must not affect each other's text direction.
+    const alertLine = ({ name, space: spaceName, tab, named, position }) =>
+      h_flex().gap(6).items_center().min_w(0)
         .child(alertField(caps(name), warn))
         .child(alertField("·", t.muted).flex_none())
         .child(alertField(caps(spaceName), t.muted))
-        .when(ref.position !== null || ref.name !== null, (el) => el.child(alertField("TAB", t.muted).flex_none()))
-        .when(ref.position !== null, (el) => el.child(alertField(String(ref.position), t.muted).flex_none()))
-        .when(ref.position !== null && ref.name !== null, (el) => el.child(alertField("·", t.muted).flex_none()))
-        .when(ref.name !== null, (el) => el.child(alertField(caps(ref.name), t.muted)));
-    };
+        .children(tabFields(tabRef(position, tab, named)));
 
     const alertBox = (list) => {
       const asCount = list.length > ALERT_LIST_MAX;
       const label = asCount
         ? `${list.length} AGENTS AWAITING ORDERS`
-        : list.map(({ name, space: spaceName, tab, position }) => [`${caps(name)} · ${caps(spaceName)}`, tabWords(tabRef(position, tab)).join(" · ")].join(" ").trim()).join(". ");
+        : list.map(({ name, space: spaceName, tab, named, position }) => [`${caps(name)} · ${caps(spaceName)}`, tabWords(tabRef(position, tab, named)).join(" · ")].join(" ").trim()).join(". ");
       return v_flex().id("alert").role("status").accessibility_label(`AWAITING ORDERS. ${label}`).mx(10).mb(12).px(11).pt(9).pb(10).gap(6).flex_none().border_1().border_color(warn)
         .child(
           h_flex().gap(8).items_center()
@@ -282,7 +283,7 @@ export default class CogitatorSide extends View {
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .when(!a.focused, hoverRaised)
-        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), ...tabWords(tabRef(a.position, a.tabName))))
+        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), ...tabWords(tabRef(a.position, a.tabName, a.tabNamed))))
         .child(markerCell(a.numeral, color, RAIL_GLYPH))
         .when(mark !== null, (el) => el.child(mark));
     };
