@@ -453,6 +453,15 @@ test("the layout preview is a self-contained svg inside a mod folder", () => {
   assert.equal(/<image|<script|href=|url\((?!#)|<text/.test(svg), false, "no external references, scripts or text");
 });
 
+test("preview.svg is the output of design/icon-build/preview.mjs and shows the new icons", async () => {
+  const { previewSvg } = await import(at("design", "icon-build", "preview.mjs"));
+  const svg = read(layout().preview);
+  assert.equal(svg, previewSvg(), "run `node design/icon-build/preview.mjs` to regenerate preview.svg");
+  for (const id of ["cgm-holyterra", "cgm-sacredmars", "cgm-marker1", "cgm-marker5"]) assert.ok(svg.includes(id), `${id} is missing`);
+  const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, "mask ids must be unique");
+});
+
 test("chrome text color matches the terminal foreground", () => {
   // Herdr derives chrome text from colors.foreground, not the top-level foreground.
   assert.equal(theme.colors.foreground, theme.foreground);

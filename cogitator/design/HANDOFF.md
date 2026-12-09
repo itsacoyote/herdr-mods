@@ -1,6 +1,6 @@
 # Cogitator: herdr theme handoff
 
-A dark-only theme for **herdr**, the app that runs several AI coding agents at once in workspaces ("spaces"), tabs and panes. The look is a grimdark, far-future Imperial "cogitator" terminal: green phosphor, scanlines, engraved rules, solid emblem icons. It must stay calm and readable for long sessions, so the atmosphere lives in the chrome and never in the terminals.
+A dark-only theme for **herdr**, the app that runs several AI coding agents at once in workspaces ("spaces"), tabs and panes. The look is a grimdark, far-future Imperial "cogitator" terminal: green phosphor, scanlines, engraved rules, one-colour icons. It must stay calm and readable for long sessions, so the atmosphere lives in the chrome and never in the terminals.
 
 This folder is the complete design. Build from it; don't redesign it. If herdr's theming system can't express something here, keep the intent (the rules below) and note the compromise.
 
@@ -12,8 +12,9 @@ This folder is the complete design. Build from it; don't redesign it. If herdr's
 | `tokens.json` | Every colour, font, size, effect and status mapping as data. Source of truth for values. |
 | `cogitator.css` | Framework-agnostic reference CSS built from the tokens: surfaces, sidebar, rail, tabs, status classes, cursor blink, alert box. Port it to whatever herdr uses. |
 | `fonts/` | Cinzel 500/600, Share Tech Mono 400, JetBrains Mono 400/600 as woff2, with their SIL OFL 1.1 licences. Bundle locally; don't load from Google at runtime. |
-| `icons/glyph/` | 16 solid glyphs (8 units, 8 worlds), 24×24. These go in the chrome at 22 px. |
-| `icons/emblem/` | The same 16 inside a ringed badge frame, 48×48. For large displays only. |
+| `icons/glyph/` | 34 glyphs, 24×24: 16 Class icons, Holy Terra, Sacred Mars and Markers I to XVI. Chrome draws them at 22 px (spaces, agents, rail) or 16 px (tabs). |
+| `icons/CREDITS.md` | Source, author and terms of the icon sheet. |
+| `icon-build/` | The tool that makes the glyphs and the layout preview. Read `icon-build/README.md`. |
 | `icons/ui/` | Status glyphs, rail corner marks, alert triangle, plus, chevrons, cog mark, ornament rule. Stroke or fill `currentColor`. |
 | `reference/png/` | @2x screenshots of each board, rendered in Chrome. What it should look like. |
 | `reference/html/` | Standalone HTML for each board (fonts load from `../../fonts`). Open in a browser; read the markup for exact styles. |
@@ -37,7 +38,7 @@ This folder is the complete design. Build from it; don't redesign it. If herdr's
 | border | `#2a4730` | 1 px lines, rules, frames (never text) |
 | text | `#9fe8a0` | names, primary chrome text |
 | bright | `#c8f7c4` | wordmark, active tab, working agent |
-| accent | `#7ef07a` | WORKING, cursor, active-tab top line, focused pane edge, selection brackets |
+| accent | `#7ef07a` | WORKING, cursor, active-tab bottom line, focused pane edge, selection brackets |
 | muted | `#7fbd83` | labels, inactive tabs, DONE |
 | dim | `#70a874` | STANDBY, idle agents |
 | amber | `#e8a93a` | needs the user, only |
@@ -76,10 +77,10 @@ See `reference/png/02-wide-sidebar.png`. From top to bottom:
 1. **Header (52 px):** cog mark (`icons/ui/cog-mark.svg`, muted), the wordmark HERDR, and below it "COGITATOR · M.42" (10 px, muted). A 28×28 + button with a 1 px border sits on the right.
 2. A double 1 px rule, inset 10 px.
 3. **Section row (40 px):** a boxed "SPACES" label, a 1 px rule, then the count ("03").
-4. **Space row (32 px):** world glyph 22 px, then the name in caps, then the agent count ("04", or "—" for none). The active space gets the `raised` fill.
+4. **Space row (32 px):** space icon 22 px, then the name in caps, then the agent count ("04", or "—" for none). The active space gets the `raised` fill.
 5. **Agent row (30 px, indent 34):**
    - A 1 px tree line at x = 21 links the agent to its space, with a horizontal tick at mid-row; on the last agent the vertical line stops at mid-row.
-   - Then the unit glyph (22 px), the name, a dotted leader (`#3f6d46`), and the status glyph + word.
+   - Then the Marker (22 px), tinted with the status tone, the name, a dotted leader (`#3f6d46`), and the status glyph + word.
    - The selected agent gets the `selected` fill plus four 5 px accent corner brackets.
 6. **Alert box:** only while at least one agent is blocked. Amber 1 px border, triangle + "AWAITING ORDERS", and a body line naming the agent, space and tab. If several are blocked, list them or count them. It sits just above the footer.
 7. A double rule.
@@ -89,17 +90,17 @@ See `reference/png/02-wide-sidebar.png`. From top to bottom:
 See `03-rail.png`.
 
 - **Header (52 px):** a cog button that expands back to the wide sidebar.
-- **Per space:** the world glyph in a 32 px cell, then that space's units in 44×30 cells, each glyph centred at 22 px.
+- **Per space:** the space icon in a 32 px cell, then that space's agents in 44×30 cells, each Marker centred at 22 px.
 - **Corner marks:** placed at (31, 1) with a 1 px `chrome` halo behind them.
 - **Separators:** a small ornament rule between spaces.
-- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB NAME", and is framed with 4 px amber corner brackets when the agent is blocked.
+- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB NAME" (the hover card and the alert box still name the tab by its name), and is framed with 4 px amber corner brackets when the agent is blocked.
 
 ### Tab bar (30 px, across the top of the work area)
 See `04-tab-bar.png`.
 
-- **Tabs:** caps, 13 px. Padding is 0 20 0 14 with a 2 px gap between tabs, and the top-right corner is cut off at 9 px (`clip-path`). Each tab shows its name, then its status glyph.
-- **Active tab:** `selected` fill, bright text, and a 2 px top line in accent (amber if that tab is blocked).
-- **Inactive tabs:** muted text; hover gives the `raised` fill and `text` colour. A tab that needs the user stays amber even when inactive.
+- **Tabs:** Padding is 0 20 0 14 with a 2 px gap between tabs, and the top-right corner is cut off at 9 px (`clip-path`). Each tab draws its Marker (16 px; 17 and above shows the number as 11 px text), then its status glyph. No name is drawn. The name is the tooltip for a tab that has one, and the accessible label is "N, Name, status" (the number, the name if any, the status).
+- **Active tab:** `selected` fill, bright Marker, and a 2 px line at the bottom, full width, in accent (amber if that tab is blocked).
+- **Inactive tabs:** muted Marker; hover gives the `raised` fill and `text` colour. A tab that needs the user stays amber even when inactive.
 - **Right end:** a + button (30×30), then, pushed to the far right, the space name with a small ornament rule (11 px, 3 px tracking).
 
 ### Terminal panes
@@ -111,29 +112,34 @@ See `01-full-window.png`.
 
 ## Icons
 
-**Style.** Solid emblem glyphs with detail carved into the silhouette, lit from the top: the fill fades from 100% at the top to 60% at the bottom. Each icon is one colour and is tinted by setting it. All of them are original drawings: they don't copy any Games Workshop, Owlcat or other official artwork or insignia (no eagle, no skull-cog, no faction badges), and they should stay that way.
+**Style.** All glyphs are one colour, tinted by setting it. They come from the fan-made "Warhammer 40k Map Icons 6.0" sheet by Purple Wyrm / TheMightyGoatMan, which is free to use, distribute and share. The glyphs are one-tint conversions of that sheet, and unofficial fan work. See `icons/CREDITS.md`.
+- **Class icons (16):** style C. A dim disc (40% tint) with a full-tint rim and symbols, a 0.8 px carved line around the symbols, and everything outside the disc knocked out.
+- **Holy Terra and Sacred Mars:** style B, a hollow disc with a ring and the emblem.
+- **Markers I to XVI:** a solid hexagon with the numeral cut out.
 
 **How the files work.**
-- Each SVG is a luminance mask (white = solid, black = carved, grey = partial tint) applied to a `rect` whose fill is a vertical `currentColor` gradient.
-- **Inline:** set CSS `color` to tint. Ids are per file (`cgm-trooper`, `cgg-trooper`), so give them a unique suffix when the same icon is inlined more than once on a page; duplicate ids would make every copy take the first one's colour.
-- **As a CSS mask:** `mask-image: url(glyph/trooper.svg); background-color: <tint>`. The alpha channel carries both the shape and the fade. This is usually the simplest route in an app.
+- Each SVG is a luminance mask (white = solid, black = carved, grey = partial tint) over a `rect` filled with `currentColor`, in a 24×24 view box.
+- **Inline:** set CSS `color` to tint. Ids are per file (`cgm-marker3`), so give them a unique suffix when the same icon is inlined more than once on a page; duplicate ids would make every copy take the first one's colour.
+- **As a CSS mask:** `mask-image: url(glyph/marker3.svg); background-color: <tint>`.
+- The files are built, not drawn by hand. `icon-build/README.md` says how to rebuild them. `icon-build/preview.mjs` rebuilds the layout preview from them.
 
 **Sizes.**
-- **Glyphs** (`icons/glyph/`): 22 px in the sidebar, rail and wherever a unit or world appears in chrome. They still read at 16 px.
-- **Emblems** (`icons/emblem/`): the glyph clipped inside a double ring with 48 ticks and four compass points. Use them at about 64 px or larger: empty states, onboarding, hover or detail cards, an about screen. Don't shrink them into the sidebar.
+- Space icons, agent Markers and rail cells: 22 px.
+- Tab Markers: 16 px.
 
 **The set.**
-- **Units:** trooper (flak helmet, goggles, rifle), marine (super-soldier: domed helm, huge shoulder pads), techpriest (hood, bionic eye, claw arm, cog), servoskull (floating skull-drone), commissar (peaked cap, greatcoat), inquisitor (wide-brimmed hat, flared collar), sister (battle sister: bob haircut, armour plates), brute (hulking, spiked club).
-- **Worlds:** hive, forge, death, ice, ocean, desert, gasgiant, tomb.
+- **Class:** forgeworld, sororitas, hiveworld, warworld, deathworld, feral, civilised, hubfortress, feudal, cardinal, research, admechknight, shrine, imperialknight, necrontombworld, hellforge.
+- **Home folders:** holyterra, sacredmars.
+- **Markers:** marker1 to marker16. Position 17 and above has no glyph: the number is drawn as text in the same cell, in the UI font (11 px in tabs).
 
-**Assigning icons.** Not designed yet, so these are suggestions. Let the user choose a unit per agent and a world per space. As defaults:
-- Map agent kinds to units in a fixed order: Claude Code → techpriest, Codex → inquisitor, Amp → servoskull, Gemini → sister, then cycle through the rest.
-- Pick a space's world from a stable hash of the space name.
-- An empty space shows only its world row.
+**Assigning icons.**
+- A space takes one of the 16 Class icons, in a least-used rotation. The choice is saved per space. Old saved agent choices still load but are not used.
+- A local space whose first terminal is in the home folder shows Holy Terra. If it is in `<home>/github` it shows Sacred Mars. The first terminal is the first terminal pane of the tab with the lowest position. The match is exact. It is worked out on every render and never saved. A space on another machine always uses the rotation.
+- An agent shows the Marker of its tab's position, tinted with its status tone (amber when blocked). An unknown position leaves the cell empty.
 
 ## Accessibility
 
-- Rows, rail cells and tabs are real buttons or links. Give each an accessible name like "Codex, orders", so the status is spoken and not only coloured. The alert box uses `role="status"`.
+- Rows, rail cells and tabs are real buttons or links. Give each an accessible name so the status is spoken and not only coloured: agents "name, status, tab N" (with ", focused" when focused), tabs "N, Name, status". The alert box uses `role="status"`.
 - Icon-only buttons (+, collapse, expand) need labels.
 - Decorative glyphs, rules and brackets are hidden from assistive tech.
 

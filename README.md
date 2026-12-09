@@ -5,7 +5,7 @@ My personal mods and layouts for the Herdr desktop app (`herdr-app`), shared pub
 ## Items
 
 - [`session-notes/`](session-notes/RECIPE.md) — layout: Herdr's `main` window plus a right-side column with a Markdown note for each tab.
-- [`cogitator/`](cogitator/RECIPE.md) — layout: a dark green "cogitator" look with planet and unit pictures in a sidebar that shrinks to a rail.
+- [`cogitator/`](cogitator/RECIPE.md) — layout: a dark green "cogitator" look with Warhammer-style space icons and tab-number hexagons in a sidebar that shrinks to a rail, and a tab bar of numbered tabs.
 
 ## Layout of an item
 
