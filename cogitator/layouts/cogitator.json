@@ -1,0 +1,42 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "Cogitator",
+  "preview": "mods/cogitator-side/preview.svg",
+  "theme": "cogitator",
+  "ui_font": "Share Tech Mono",
+  "background": "chrome",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": { "px": 240 },
+      "min": 44,
+      "resizable": true,
+      "background": "chrome",
+      "children": [
+        { "id": "sidebar-body", "type": "block", "content": { "mod": "cogitator-side" } }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        { "id": "tabs", "type": "block", "size": { "px": 30 }, "content": { "mod": "cogitator-tabs" } },
+        {
+          "id": "main",
+          "type": "block",
+          "content": {
+            "tab": "active",
+            "pane": {
+              "header": { "content": { "mod": "pane" } },
+              "focus": { "width": 1, "color": "accent" },
+              "lone": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

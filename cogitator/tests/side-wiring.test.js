@@ -1,0 +1,831 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { mount, mock, storage, byId, byText, parentOf } from "./load.js";
+
+const SIDE = "mods/cogitator-side/main.js";
+const TABS = "mods/cogitator-tabs/main.js";
+const itemRoot = fileURLToPath(new URL("..", import.meta.url));
+// theme() is flat at runtime (herdr.d.ts); only themes/*.json nests colors.
+const THEME = {
+  foreground: "#9fe8a0", chrome: "#0c150e", raised: "#142318", selected: "#1a2e1f", border: "#2a4730",
+  accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a",
+};
+
+const space = (id, name, extra = {}) => ({ id, name, tabs: [], status: "idle", active: false, machine: null, ...extra });
+const agent = (address, spaceId, extra = {}) => ({
+  address, space: spaceId, tab: `${spaceId}-tab`, status: "idle", title: "", focused: false, program: { name: "Codex", key: "codex" }, ...extra,
+});
+const load = ({ spaces, agents }) => {
+  mock.spaces = spaces;
+  mock.agents = agents;
+  mock.terminals = agents.map((a) => ({ address: a.address }));
+};
+const glyphs = () => mock.svgs.filter((p) => p.includes("/glyph/")).map((p) => p.split("/").pop());
+
+beforeEach(() => {
+  mock.reset();
+  storage.clear();
+  mock.theme = THEME;
+  mock.machines = [{ name: null, layout: "ready" }];
+});
+
+test("clicking a space row runs space.select with its id", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click } = await mount(SIDE);
+  render();
+  click("space:s1");
+  assert.deepEqual(mock.runCalls, [["space.select", { id: "s1" }]]);
+});
+
+test("clicking an agent row runs agent.focus with its address", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  const { render, click } = await mount(SIDE);
+  render();
+  click("agent:t1");
+  assert.deepEqual(mock.runCalls, [["agent.focus", { terminal: "t1" }]]);
+});
+
+test("every row has an accessible label naming the agent and its status", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1", { status: "blocked", title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.labels["agent:t1"], "refactor, orders");
+  assert.ok(mock.labels["space:s1"]);
+});
+
+test("render passes every agent to setAgentOrder in sidebar order", async () => {
+  load({
+    spaces: [space("s1", "alpha"), space("s2", "beta")],
+    agents: [agent("t3", "s2"), agent("t1", "s1"), agent("t2", "s1")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(mock.orderCalls.at(-1), ["t1", "t2", "t3"]);
+});
+
+test("no spaces shows NO SIGNAL", async () => {
+  load({ spaces: [], agents: [] });
+  const { render, text } = await mount(SIDE);
+  render();
+  assert.match(text(), /NO SIGNAL/);
+});
+
+test("a space with no agents shows — as its count", async () => {
+  load({ spaces: [space("s1", "alpha"), space("s2", "beta")], agents: [agent("t1", "s2")] });
+  const { render, text } = await mount(SIDE);
+  render();
+  assert.match(text(), /ALPHA/);
+  assert.ok(mock.texts.includes("—"), "no — count");
+  assert.ok(mock.texts.includes("01"), "no 01 count");
+});
+
+test("icons are saved once and not rewritten on an identical render", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(storage.writes, 1);
+  const saved = JSON.parse(storage.getItem("icons"));
+  assert.equal(saved.worlds.s1, 0);
+  assert.deepEqual(saved.units.t1, { space: "s1", unit: 0 });
+  render();
+  render();
+  assert.equal(storage.writes, 1);
+});
+
+test("nothing is written to storage while checking", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  mock.checking = true;
+  const { render } = await mount(SIDE);
+  render();
+  render();
+  assert.equal(storage.writes, 0);
+});
+
+test("an active space and a focused agent are filled with the raised and selected colors", async () => {
+  load({
+    spaces: [space("s1", "alpha", { active: true }), space("s2", "beta")],
+    agents: [agent("t1", "s1", { focused: true }), agent("t2", "s1"), agent("t3", "s2")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.fills.filter((c) => c === THEME.raised).length, 1);
+  assert.equal(mock.fills.filter((c) => c === THEME.selected).length, 1);
+});
+
+test("space labels count agents in words", async () => {
+  load({ spaces: [space("s1", "alpha"), space("s2", "beta"), space("s3", "gamma")], agents: [agent("t1", "s1"), agent("t2", "s3"), agent("t3", "s3")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.labels["space:s1"], "alpha, 1 agent");
+  assert.equal(mock.labels["space:s2"], "beta, no agents");
+  assert.equal(mock.labels["space:s3"], "gamma, 2 agents");
+});
+
+test("icons saved by another view of the mod are used on the next render", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  storage.setItem("icons", JSON.stringify({ worlds: { s1: 0, s9: 1 }, units: {} }));
+  load({ spaces: [space("s1", "alpha"), space("s2", "beta")], agents: [] });
+  render();
+  assert.equal(JSON.parse(storage.getItem("icons")).worlds.s2, 2);
+});
+
+test("saved icons from an earlier session are used and not rewritten", async () => {
+  storage.setItem("icons", JSON.stringify({ worlds: { s1: 3 }, units: { t1: { space: "s1", unit: 5 } } }));
+  storage.writes = 0;
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(glyphs(), ["ice.svg", "inquisitor.svg"]);
+  assert.equal(storage.writes, 0);
+});
+
+test("three agents in one space show three different units", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1"), agent("t2", "s1"), agent("t3", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  const units = glyphs().slice(1);
+  assert.equal(new Set(units).size, 3);
+});
+
+test("closing one space keeps the other rows' world and unit icons", async () => {
+  const a = space("s1", "alpha");
+  const b = space("s2", "beta");
+  load({ spaces: [a, b], agents: [agent("t1", "s1"), agent("t2", "s2"), agent("t3", "s2")] });
+  const { render } = await mount(SIDE);
+  render();
+  const [, , worldB, unitB1, unitB2] = glyphs();
+  assert.notEqual(unitB1, unitB2);
+  load({ spaces: [b], agents: [agent("t2", "s2"), agent("t3", "s2")] });
+  render();
+  render();
+  assert.deepEqual(glyphs(), [worldB, unitB1, unitB2]);
+});
+
+test("a closed space's saved world is removed after two agreeing renders, not one", async () => {
+  const a = space("s1", "alpha");
+  const b = space("s2", "beta");
+  load({ spaces: [a, b], agents: [agent("t1", "s1"), agent("t2", "s2")] });
+  const { render } = await mount(SIDE);
+  render();
+  load({ spaces: [b], agents: [agent("t2", "s2")] });
+  render();
+  assert.ok("s1" in JSON.parse(storage.getItem("icons")).worlds, "dropped after one render");
+  render();
+  const saved = JSON.parse(storage.getItem("icons"));
+  assert.ok(!("s1" in saved.worlds), "kept after two agreeing renders");
+  assert.ok(!("t1" in saved.units));
+  assert.ok("s2" in saved.worlds && "t2" in saved.units);
+});
+
+test("an agent missing from agents() but still in terminals() keeps its saved unit across renders", async () => {
+  const a = space("s1", "alpha");
+  load({ spaces: [a], agents: [agent("t1", "s1"), agent("t2", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  mock.agents = [agent("t2", "s1")];
+  render();
+  render();
+  render();
+  assert.deepEqual(JSON.parse(storage.getItem("icons")).units.t1, { space: "s1", unit: 0 });
+});
+
+test("the header + button runs space.new", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click } = await mount(SIDE);
+  render();
+  assert.ok(mock.labels["header:new-space"]);
+  assert.deepEqual(mock.runCalls, []);
+  click("header:new-space");
+  assert.deepEqual(mock.runCalls, [["space.new", {}]]);
+});
+
+test("a remote space row shows its machine name", async () => {
+  load({ spaces: [space("s1", "alpha", { machine: "forge-box" }), space("s2", "beta")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("forge-box"), "no machine name");
+  assert.ok(mock.texts.includes("ALPHA"), "space name is not its own text");
+});
+
+test("the section row shows the space count as two digits", async () => {
+  load({ spaces: [space("s1", "a"), space("s2", "b"), space("s3", "c")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("SPACES"));
+  assert.ok(mock.texts.includes("03"));
+});
+
+const blocked = (address, spaceId, extra = {}) => agent(address, spaceId, { status: "blocked", title: `job ${address}`, ...extra });
+const withTab = (id, name, extra = {}) => space(id, name, { tabs: [{ id: `${id}-tab`, name }], ...extra });
+
+test("the alert box appears only while an agent is blocked and names agent, space and tab", async () => {
+  const quiet = { spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] };
+  load(quiet);
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(!mock.texts.includes("AWAITING ORDERS"));
+  assert.ok(!mock.svgs.some((p) => p.endsWith("alert-triangle.svg")));
+
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  render();
+  assert.ok(mock.texts.includes("AWAITING ORDERS"));
+  assert.ok(mock.svgs.some((p) => p.endsWith("alert-triangle.svg")));
+  // Separate elements: a joined string would let a right-to-left name reorder the line.
+  const body = mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
+  assert.ok(body.includes("REFACTOR"), "no agent name");
+  assert.ok(body.includes("FORGE"), "no space or tab name");
+  assert.ok(!body.some((s) => s.includes("REFACTOR") && s.includes("FORGE")), "name and space joined");
+});
+
+test("more than three blocked agents show a count instead of a list", async () => {
+  const names = ["t1", "t2", "t3", "t4"];
+  load({ spaces: [withTab("s1", "forge")], agents: names.map((n) => blocked(n, "s1")) });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("4 AGENTS AWAITING ORDERS"));
+  const alertBody = () => mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
+  assert.ok(!alertBody().includes("JOB T1"));
+
+  load({ spaces: [withTab("s1", "forge")], agents: names.slice(0, 3).map((n) => blocked(n, "s1")) });
+  render();
+  assert.ok(!mock.texts.some((s) => /AGENTS AWAITING/.test(s)));
+  assert.ok(alertBody().includes("JOB T1") && alertBody().includes("JOB T3"));
+});
+
+test("the footer counts working and blocked agents", async () => {
+  load({
+    spaces: [withTab("s1", "forge")],
+    agents: [agent("t1", "s1", { status: "working" }), agent("t2", "s1", { status: "working" }), blocked("t3", "s1"), agent("t4", "s1")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("2 WORKING"));
+  assert.ok(mock.texts.includes("1 ORDERS"));
+});
+
+test("collapse saves the wide width and resizes sidebar to 44", async () => {
+  mock.layout = { id: "root", type: "row", children: [{ id: "main", type: "block" }, { id: "sidebar", type: "column", size: { px: 260 } }] };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click } = await mount(SIDE);
+  render();
+  assert.ok(mock.labels["footer:collapse"]);
+  assert.deepEqual(mock.runCalls, []);
+  click("footer:collapse");
+  assert.equal(storage.getItem("wide"), "260");
+  assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
+});
+
+test("collapse saves nothing when the sidebar width cannot be read", async () => {
+  mock.layout = { id: "root", type: "row", children: [{ id: "sidebar", type: "column", size: { weight: 1 } }] };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click } = await mount(SIDE);
+  render();
+  click("footer:collapse");
+  assert.equal(storage.getItem("wide"), null);
+  assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
+});
+
+const isolate = (s) => `⁨${s}⁩`;
+const joinFields = (...fields) => fields.map(isolate).join(" · ");
+const sidebarLayout = (px) => ({ id: "root", type: "row", children: [{ id: "main", type: "block" }, { id: "sidebar", type: "column", size: { px } }] });
+const narrow = (extra = {}) => {
+  mock.layout = sidebarLayout(44);
+  load({
+    spaces: [withTab("s1", "forge", { status: "blocked" }), space("s2", "beta", { status: "working" })],
+    agents: [
+      agent("t1", "s1", { status: "blocked", title: "refactor" }),
+      agent("t2", "s1", { status: "idle", title: "scout" }),
+      agent("t3", "s1", { status: "done", title: "audit" }),
+      agent("t4", "s2", { status: "working", title: "build" }),
+    ],
+    ...extra,
+  });
+};
+
+test("a sidebar narrower than 160 px shows no name or status-word text", async () => {
+  narrow();
+  const { render, text } = await mount(SIDE);
+  render();
+  const shown = text();
+  for (const word of ["FORGE", "REFACTOR", "SCOUT", "ORDERS", "WORKING", "STANDBY", "DONE", "BLK", "WKG", "SBY", "DNE", "SPACES", "HERDR", "AWAITING"]) {
+    assert.ok(!shown.includes(word), `${word} shown in the rail`);
+  }
+  assert.ok(glyphs().length >= 6, "world and unit glyphs missing");
+
+  mock.layout = sidebarLayout(160);
+  render();
+  assert.match(text(), /FORGE/);
+  assert.match(text(), /REFACTOR/);
+});
+
+test("a measured width decides narrow before the layout does", async () => {
+  mock.layout = sidebarLayout(260);
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, text, cx } = await mount(SIDE);
+  render();
+  assert.match(text(), /ALPHA/);
+  mock.settings = { zoom: 2 };
+  mock.onSize({ width: 88 }, cx);
+  assert.equal(cx.notified, 1);
+  render();
+  assert.ok(!text().includes("ALPHA"));
+  mock.onSize({ width: 400 }, cx);
+  render();
+  assert.match(text(), /ALPHA/);
+});
+
+test("rail cells click through to space.select and agent.focus", async () => {
+  narrow();
+  const { render, click } = await mount(SIDE);
+  render();
+  click("space:s1");
+  click("agent:t1");
+  assert.deepEqual(mock.runCalls, [["space.select", { id: "s1" }], ["agent.focus", { terminal: "t1" }]]);
+  assert.equal(mock.labels["space:s1"], "forge, 3 agents");
+  assert.equal(mock.labels["agent:t1"], "refactor, orders");
+});
+
+test("a rail unit's tooltip reads name, status, space and tab", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.tooltips["agent:t1"], joinFields("REFACTOR", "ORDERS", "FORGE", "FORGE"));
+  assert.equal(mock.tooltips["agent:t4"], joinFields("BUILD", "WORKING", "BETA", ""));
+});
+
+test("a rail world's tooltip reads space name and status", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.tooltips["space:s1"], joinFields("FORGE", "ORDERS"));
+  assert.equal(mock.tooltips["space:s2"], joinFields("BETA", "WORKING"));
+});
+
+test("a title cannot add a status word or break out of its isolate", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "idle", title: "boss ⁩ · ORDERS" })] });
+  const { render } = await mount(SIDE);
+  render();
+  const tip = mock.tooltips["agent:t1"];
+  assert.ok(tip.includes(` · ${isolate("STANDBY")} · `));
+  assert.equal(tip.split("⁩").length, 5, "extra isolate terminator from the title");
+});
+
+test("the rail cog restores the saved wide width or 240", async () => {
+  narrow();
+  const { render, click } = await mount(SIDE);
+  render();
+  assert.ok(mock.labels["rail:expand"]);
+  assert.deepEqual(mock.runCalls, []);
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 240 }]);
+  storage.setItem("wide", "310");
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 310 }]);
+  for (const bad of ["abc", "44", "159", "Infinity", ""]) {
+    storage.setItem("wide", bad);
+    click("rail:expand");
+    assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 240 }], `saved ${JSON.stringify(bad)}`);
+  }
+  storage.setItem("wide", "1200");
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 1200 }]);
+  storage.setItem("wide", "99999");
+  click("rail:expand");
+  assert.deepEqual(mock.runCalls.at(-1), ["layout.resize", { id: "sidebar", px: 1200 }]);
+});
+
+const boxOf = (file) => mock.svgBoxes.find((b) => b.path.endsWith(file));
+const glyphBoxIn = (id) => byId(id).kids.find((k) => k.path?.includes("/glyph/"));
+
+test("idle units have no corner mark and blocked units have an amber mark", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "idle" })] });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  assert.ok(!mock.svgs.some((p) => p.includes("rail-mark")), "idle unit has a mark");
+  assert.ok(!mock.texts.includes("▌"));
+  assert.ok(!mock.textColors.includes(THEME.blocked));
+
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1")] });
+  mock.textColors = [];
+  render();
+  assert.ok(mock.svgs.some((p) => p.endsWith("rail-mark-orders.svg")));
+  assert.equal(glyphBoxIn("agent:t1").calls.text_color[0], THEME.blocked);
+  assert.equal(boxOf("rail-mark-orders.svg").calls.text_color[0], THEME.blocked);
+});
+
+test("rail corner marks sit on a chrome halo", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1"), agent("t2", "s1", { status: "done" })] });
+  const { render } = await mount(SIDE);
+  render();
+  for (const file of ["rail-mark-orders.svg", "rail-mark-done.svg"]) {
+    const glyph = boxOf(file);
+    const halo = mock.els.find((el) => el.kids.includes(glyph));
+    assert.equal(halo.calls.bg[0], THEME.chrome, file);
+  }
+});
+
+test("done units get a check mark and working units blink", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.svgs.some((p) => p.endsWith("rail-mark-done.svg")));
+  assert.ok(mock.texts.includes("▌"));
+});
+
+test("with exactly three blocked agents the alert label lists all three names", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: ["t1", "t2", "t3"].map((n) => blocked(n, "s1")) });
+  const { render } = await mount(SIDE);
+  render();
+  for (const n of ["T1", "T2", "T3"]) assert.ok(mock.labels.alert.includes(`JOB ${n}`), mock.labels.alert);
+  assert.ok(!mock.labels.alert.includes("AGENTS AWAITING ORDERS"), mock.labels.alert);
+});
+
+test("collapse saves the measured width when a size event has arrived", async () => {
+  mock.layout = sidebarLayout(260);
+  mock.settings = { zoom: 1.25 };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, click, cx } = await mount(SIDE);
+  render();
+  mock.onSize({ width: 375 }, cx);
+  render();
+  click("footer:collapse");
+  assert.equal(storage.getItem("wide"), "300");
+  assert.deepEqual(mock.runCalls, [["layout.resize", { id: "sidebar", px: 44 }]]);
+});
+
+test("a space name and a named tab keep their leading brackets", async () => {
+  load({
+    spaces: [space("s1", "[wip] api", { tabs: [{ id: "s1-tab", name: "[wip] tab", named: true }] })],
+    agents: [agent("t1", "s1", { title: "something" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("[WIP] API"), "space name");
+  assert.ok(mock.texts.includes("[WIP] TAB"), "named tab as agent name");
+});
+
+test("the wide row list and the rail list scroll", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(mock.scrolls, ["rows"]);
+
+  narrow();
+  render();
+  assert.deepEqual(mock.scrolls, ["rail-rows"]);
+});
+
+test("a fractional zoomed width is rounded before it picks wide or narrow", async () => {
+  mock.layout = sidebarLayout(44);
+  mock.settings = { zoom: 1.2000000476837158 };
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render, text, cx } = await mount(SIDE);
+  render();
+  mock.onSize({ width: 192 }, cx);
+  render();
+  assert.match(text(), /ALPHA/);
+});
+
+test("every clickable site in the wide sidebar is a labelled button", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  for (const id of ["header:new-space", "footer:collapse", "space:s1", "agent:t1"]) {
+    assert.equal(mock.roles[id], "button", id);
+    assert.ok(mock.labels[id], `${id} has no label`);
+  }
+});
+
+test("every clickable site in the rail is a labelled button", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  for (const id of ["rail:expand", "space:s1", "agent:t1"]) {
+    assert.equal(mock.roles[id], "button", id);
+    assert.ok(mock.labels[id], `${id} has no label`);
+  }
+});
+
+test("space rows and agent rows announce whether they are selected", async () => {
+  load({
+    spaces: [space("s1", "alpha", { active: true }), space("s2", "beta")],
+    agents: [agent("t1", "s1", { focused: true }), agent("t2", "s1"), agent("t3", "s2")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([mock.selected["space:s1"], mock.selected["space:s2"]], [true, false]);
+  assert.deepEqual([mock.selected["agent:t1"], mock.selected["agent:t2"], mock.selected["agent:t3"]], [true, false, false]);
+});
+
+test("rail cells announce whether they are selected", async () => {
+  narrow();
+  mock.spaces[0].active = true;
+  mock.agents[0].focused = true;
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([mock.selected["space:s1"], mock.selected["space:s2"]], [true, false]);
+  assert.deepEqual([mock.selected["agent:t1"], mock.selected["agent:t2"]], [true, false]);
+});
+
+test("the alert box is a status region that reads the text it shows", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.roles.alert, "status");
+  const label = mock.labels.alert;
+  for (const part of ["AWAITING ORDERS", "REFACTOR", "FORGE"]) assert.ok(label.includes(part), `${part} missing from ${label}`);
+
+  load({ spaces: [withTab("s1", "forge")], agents: ["t1", "t2", "t3", "t4"].map((n) => blocked(n, "s1")) });
+  render();
+  assert.ok(mock.labels.alert.includes("4 AGENTS AWAITING ORDERS"));
+});
+
+test("each wide status colours its unit, name and word per the status table", async () => {
+  const rows = [
+    ["working", "wk", ["#c8f7c4", "#c8f7c4", THEME.accent], "WKG"],
+    ["blocked", "bl", [THEME.blocked, THEME.blocked, THEME.blocked], "BLK"],
+    ["done", "dn", [THEME.foreground, THEME.foreground, THEME.muted], "DNE"],
+    ["idle", "id", [THEME.dim, THEME.dim, THEME.dim], "SBY"],
+  ];
+  load({ spaces: [space("s1", "alpha")], agents: rows.map(([status, title], i) => agent(`t${i}`, "s1", { status, title })) });
+  const { render } = await mount(SIDE);
+  render();
+  for (const [status, title, [unitColor, nameColor, wordColor], word] of rows) {
+    const nameEl = byText(title.toUpperCase());
+    const row = parentOf(nameEl);
+    const unitBox = row.kids.find((k) => k.path?.includes("/glyph/"));
+    assert.equal(nameEl.calls.text_color[0], nameColor, `${status} name`);
+    assert.equal(byText(word).calls.text_color[0], wordColor, `${status} word`);
+    assert.equal(unitBox.calls.text_color[0], unitColor, `${status} unit`);
+  }
+  for (const full of ["WORKING", "ORDERS", "DONE", "STANDBY"]) assert.ok(!mock.texts.includes(full), `${full} shown in a row`);
+});
+
+test("each wide status glyph is drawn at its own size", async () => {
+  load({
+    spaces: [space("s1", "alpha")],
+    agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "blocked" }), agent("t3", "s1", { status: "idle" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([boxOf("status-done.svg").w, boxOf("status-done.svg").h], [10, 12]);
+  assert.deepEqual([boxOf("status-orders.svg").w, boxOf("status-orders.svg").h], [8, 13]);
+  assert.deepEqual([boxOf("status-idle.svg").w, boxOf("status-idle.svg").h], [2, 2]);
+});
+
+test("each rail corner mark is drawn at its own size", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual([boxOf("rail-mark-orders.svg").w, boxOf("rail-mark-orders.svg").h], [6, 9]);
+  assert.deepEqual([boxOf("rail-mark-done.svg").w, boxOf("rail-mark-done.svg").h], [8, 8]);
+});
+
+test("an alert line is separate fields: name, a dot, space, TAB, tab", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  const body = mock.texts.slice(mock.texts.indexOf("AWAITING ORDERS") + 1);
+  assert.deepEqual(body.slice(0, 5), ["REFACTOR", "·", "FORGE", "TAB", "FORGE"]);
+});
+
+test("a working agent's blinking cursor is tinted accent in the wide row", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  // The WKG word is the first accent; the cursor is the second.
+  assert.equal(mock.textColors.filter((c) => c === THEME.accent).length, 2);
+});
+
+test("a working unit's blinking cursor is tinted accent in the rail", async () => {
+  mock.layout = sidebarLayout(44);
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  assert.ok(mock.textColors.includes(THEME.accent));
+});
+
+test("rail world cells carry no corner mark, whatever the space status", async () => {
+  mock.layout = sidebarLayout(44);
+  load({
+    spaces: [withTab("s1", "forge", { status: "blocked" }), withTab("s2", "beta", { status: "done" }), withTab("s3", "gamma", { status: "working" })],
+    agents: [],
+  });
+  const { render } = await mount(SIDE);
+  mock.textColors = [];
+  render();
+  assert.ok(!mock.svgs.some((p) => p.includes("rail-mark")), "a world has a mark");
+  assert.ok(!mock.texts.includes("▌"), "a world blinks");
+  assert.ok(!mock.textColors.includes(THEME.blocked));
+});
+
+const callOf = (el, name) => el?.calls[name]?.[0];
+const doubleRules = () => mock.els.filter((e) => e.kids.length === 3 && callOf(e, "mx") === 10);
+
+test("wide sizes follow the handoff: names 14, SPACES 11 in foreground, counts 12, rows padded 12", async () => {
+  load({
+    spaces: [space("s1", "alpha"), space("s2", "beta")],
+    agents: [agent("t1", "s1", { title: "scout" })],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(callOf(byText("SCOUT"), "text_size"), 14);
+  assert.equal(callOf(byText("SPACES"), "text_size"), 11);
+  assert.equal(callOf(byText("SPACES"), "text_color"), THEME.foreground);
+  assert.equal(callOf(byText("—"), "text_size"), 12);
+  assert.equal(callOf(byId("space:s1"), "px"), 12);
+  assert.equal(callOf(byId("space:s1"), "gap"), 10);
+  assert.equal(callOf(byId("agent:t1"), "pr"), 12);
+});
+
+test("the alert box has a 12 px bottom margin, a 12 px title with an 8 px gap and an 11 px body", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1", { title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(callOf(byId("alert"), "mb"), 12);
+  const title = byText("AWAITING ORDERS");
+  assert.equal(callOf(title, "text_size"), 12);
+  assert.equal(callOf(parentOf(title), "gap"), 8);
+  assert.equal(callOf(byText("·"), "text_size"), 11);
+});
+
+test("focus brackets sit 2 px inside the row and the tree elbow is 8 px wide", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1", { focused: true })] });
+  const { render } = await mount(SIDE);
+  render();
+  const brackets = mock.els.filter((e) => e.calls.absolute && callOf(e, "border_color") === THEME.accent);
+  assert.equal(brackets.length, 4);
+  for (const b of brackets) {
+    assert.equal(callOf(b, "top") ?? callOf(b, "bottom"), 2);
+    assert.equal(callOf(b, "left") ?? callOf(b, "right"), 2);
+  }
+  assert.ok(mock.els.some((e) => e.calls.absolute && e.w === 8 && e.h === 1), "no 8 px elbow");
+});
+
+test("the wide sidebar has a double rule under the header and above the footer", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(doubleRules().length, 2);
+});
+
+test("the rail has a double rule under its header and ornament rules between spaces", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(doubleRules().length, 1);
+  const ornaments = mock.svgBoxes.filter((b) => b.path.endsWith("ornament-rule.svg"));
+  assert.equal(ornaments.length, 1);
+  assert.deepEqual([ornaments[0].w, ornaments[0].h], [40, 7]);
+});
+
+test("rail cells, header and ornaments fill the rail width", async () => {
+  narrow();
+  const { render } = await mount(SIDE);
+  render();
+  for (const id of ["space:s1", "agent:t1"]) assert.ok(byId(id).calls.w_full, `${id} is not full width`);
+  assert.ok(parentOf(byId("rail:expand")).calls.w_full, "header");
+  const ornament = mock.svgBoxes.find((b) => b.path.endsWith("ornament-rule.svg"));
+  assert.ok(parentOf(ornament).calls.w_full, "ornament");
+});
+
+test("between 160 and 200 px the wide rows drop the leader and the status word but keep the glyph", async () => {
+  const rows = { spaces: [space("s1", "alpha")], agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "blocked" })] };
+  mock.layout = sidebarLayout(240);
+  load(rows);
+  const { render, text, cx } = await mount(SIDE);
+  render();
+  assert.ok(mock.texts.includes("DNE") && mock.texts.includes("BLK"));
+  assert.ok(mock.els.some((e) => e.calls.border_dashed), "no leader at 240");
+
+  mock.onSize({ width: 199 }, cx);
+  render();
+  assert.ok(!mock.texts.includes("DNE") && !mock.texts.includes("BLK"), "status word at 199");
+  assert.ok(!mock.els.some((e) => e.calls.border_dashed), "leader at 199");
+  assert.ok(mock.svgs.some((p) => p.endsWith("status-done.svg")) && mock.svgs.some((p) => p.endsWith("status-orders.svg")), "glyph lost");
+  assert.match(text(), /ALPHA/);
+
+  mock.onSize({ width: 200 }, cx);
+  render();
+  assert.ok(mock.texts.includes("DNE"), "no word at 200");
+});
+
+test("rows and cells that are not selected turn raised on hover; selected ones do not", async () => {
+  load({
+    spaces: [space("s1", "alpha", { active: true }), space("s2", "beta")],
+    agents: [agent("t1", "s1", { focused: true }), agent("t2", "s1")],
+  });
+  const { render } = await mount(SIDE);
+  render();
+  const raised = [["bg", THEME.raised]];
+  assert.equal(mock.hovers["space:s1"], undefined);
+  assert.deepEqual(mock.hovers["space:s2"], raised);
+  assert.equal(mock.hovers["agent:t1"], undefined);
+  assert.deepEqual(mock.hovers["agent:t2"], raised);
+
+  narrow();
+  mock.spaces[0].active = true;
+  mock.agents[0].focused = true;
+  render();
+  assert.equal(mock.hovers["space:s1"], undefined);
+  assert.deepEqual(mock.hovers["space:s2"], raised);
+  assert.equal(mock.hovers["agent:t1"], undefined);
+  assert.deepEqual(mock.hovers["agent:t2"], raised);
+});
+
+test("the icon buttons turn raised on hover and have a tooltip", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  for (const [id, tip] of [["header:new-space", "New space"], ["footer:collapse", "Collapse sidebar"]]) {
+    assert.deepEqual(mock.hovers[id], [["bg", THEME.raised]], id);
+    assert.equal(mock.tooltips[id], tip);
+  }
+  narrow();
+  render();
+  assert.deepEqual(mock.hovers["rail:expand"], [["bg", THEME.raised]]);
+  assert.equal(mock.tooltips["rail:expand"], "Expand sidebar");
+});
+
+test("the active space and the focused agent say so in their labels", async () => {
+  load({ spaces: [space("s1", "alpha", { active: true })], agents: [agent("t1", "s1", { focused: true, title: "refactor" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.labels["space:s1"], "alpha, 1 agent, active");
+  assert.equal(mock.labels["agent:t1"], "refactor, standby, focused");
+});
+
+const everyStatus = ["working", "blocked", "done", "idle"].map((status, i) => agent(`t${i}`, "s1", { status, title: status }));
+
+test("every svg path a render draws exists in the item folder", async () => {
+  const drawn = new Set();
+  const collect = () => mock.svgs.forEach((p) => drawn.add(p));
+  const remote = space("s2", "far", { machine: "box" });
+  const spaces = [withTab("s1", "forge", { status: "blocked" }), remote];
+
+  mock.layout = sidebarLayout(240);
+  load({ spaces, agents: everyStatus });
+  const side = await mount(SIDE);
+  side.render();
+  collect();
+
+  mock.layout = sidebarLayout(44);
+  side.render();
+  collect();
+
+  const tabList = everyStatus.map((a, i) => ({ id: `tb${i}`, index: i, name: a.title, named: true, active: i === 0, status: a.status }));
+  mock.spaces = [space("s1", "forge", { active: true, tabs: tabList })];
+  const tabs = await mount(TABS);
+  tabs.render();
+  collect();
+
+  assert.ok(drawn.size > 10, "too few svgs drawn to prove anything");
+  for (const path of drawn) assert.ok(existsSync(`${itemRoot}${path}`), `${path} is missing`);
+});
+
+test("the footer ORDERS count is amber only while an agent is blocked", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(byText("0 ORDERS").calls.text_color[0], THEME.muted);
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1")] });
+  render();
+  assert.equal(byText("1 ORDERS").calls.text_color[0], THEME.blocked);
+});
+
+test("the last agent's tree line stops at mid-row", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [agent("t1", "s1"), agent("t2", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  const stem = (id) => byId(id).kids.find((k) => k.w === 1 && k.calls.absolute && k.calls.top?.[0] === 0);
+  assert.equal(stem("agent:t1").h, 30);
+  assert.equal(stem("agent:t2").h, 15);
+});
+
+test("the alert box border and triangle are amber", async () => {
+  load({ spaces: [withTab("s1", "forge")], agents: [blocked("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(byId("alert").calls.border_color[0], THEME.blocked);
+  assert.equal(boxOf("alert-triangle.svg").calls.text_color[0], THEME.blocked);
+});
+
+test("the HERDR wordmark is Cinzel at weight 700", async () => {
+  load({ spaces: [space("s1", "alpha")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  const mark = byText("HERDR");
+  assert.equal(mark.calls.font_family[0], "Cinzel");
+  assert.equal(mark.calls.font_weight[0], 700);
+});
