@@ -25,7 +25,7 @@ The conversion runs in the browser because it needs the browser's own geometry (
 - Holy Terra and Sacred Mars: style B, a hollow disc with a ring and the emblem.
 - Markers: a solid hexagon with the numeral cut out.
 
-Output rules: `viewBox="0 0 24 24"`, one mask `cgm-<name>` using greys only, no `<text>`, `clipPath`, filter, `style`, `class` or `href`; numbers rounded to 3 decimals.
+Output rules: `viewBox="0 0 24 24"`, one mask `cgm-<name>` using greys only, no `<text>`, `clipPath`, filter, `style`, `class` or `href`; numbers rounded to 3 decimals, except the matrix scale terms, which keep 5 so large sheet coordinates stay in place.
 
 ## The XIII Marker
 

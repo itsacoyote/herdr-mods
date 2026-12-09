@@ -72,6 +72,7 @@ const mul = (p, q) => [
   p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3],
   p[0] * q[4] + p[2] * q[5] + p[4], p[1] * q[4] + p[3] * q[5] + p[5],
 ];
+// Scale terms keep 5 decimals: sheet coordinates near -460 would drift ~0.2 units at 3.
 const matrixText = (m) => `matrix(${m.slice(0, 4).map((n) => round(n, 5)).join(" ")} ${round(m[4])} ${round(m[5])})`;
 
 // ---------- extraction ----------
