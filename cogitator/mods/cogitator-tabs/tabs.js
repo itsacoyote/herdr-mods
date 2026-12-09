@@ -10,10 +10,16 @@ export function tabView(tab) {
   const blocked = tab.status === "blocked";
   const status = tab.status === null ? null : STATUS[statusOf(tab.status)];
   const name = labelOf(tab.name);
-  const label = name || String(tab.index);
+  const marker = markerOf(tab.index);
+  const spoken = cleanName(tab.name, LABEL_MAX);
+  const parts = [];
+  if (marker) parts.push(String(tab.index));
+  if (tab.named && spoken) parts.push(spoken);
+  if (parts.length === 0) parts.push(spoken || String(tab.index));
+  if (status) parts.push(status.word.toLowerCase());
   return {
-    marker: markerOf(tab.index),
-    ariaLabel: status ? `${label}, ${status.word.toLowerCase()}` : label,
+    marker,
+    ariaLabel: parts.join(", "),
     tooltip: tab.named ? name || null : null,
     glyph: status && { icon: status.icon, size: status.size, tone: status.iconTone },
     textTone: blocked ? "amber" : tab.active ? "bright" : "muted",

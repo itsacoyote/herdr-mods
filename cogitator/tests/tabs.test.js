@@ -23,7 +23,7 @@ test("tabView caps the name and shows no glyph for a tab without an agent", () =
   assert.equal(view.glyph, null);
   assert.equal(view.tooltip, "REFACTOR AUTH " + "X".repeat(26));
   assert.equal(Array.from(view.tooltip).length, 40);
-  assert.equal(view.ariaLabel, view.tooltip);
+  assert.equal(view.ariaLabel, "3, refactor auth " + "x".repeat(26));
   assert.equal(tabView(tab("t2", 3, { name: " ​ " })).ariaLabel, "3");
 });
 
@@ -115,8 +115,12 @@ test("a tab's accessible label keeps its name and status word", async () => {
   mock.spaces = [space([tab("t1", 1, { name: "build", named: true, status: "working" }), tab("t2", 2)])];
   const { render } = await mount(TABS);
   render();
-  assert.equal(mock.labels["tab:t1"], "BUILD, working");
+  assert.equal(mock.labels["tab:t1"], "1, build, working");
   assert.equal(mock.labels["tab:t2"], "2");
+  assert.equal(tabView(tab("t3", 3, { status: "working" })).ariaLabel, "3, working");
+  assert.equal(tabView(tab("t4", 4, { name: "Build", named: true, status: "working" })).ariaLabel, "4, Build, working");
+  assert.equal(tabView({ ...tab("t5", 0, { name: "Build", named: true }) }).ariaLabel, "Build");
+  assert.equal(tabView(tab("t6", 17, { name: "Build", named: true })).ariaLabel, "17, Build");
   assert.ok(mock.texts.includes("ALPHA"));
 });
 
@@ -159,6 +163,7 @@ test("a 17th tab shows 17 as text in the Marker cell", async () => {
   assert.ok(cell, "no 16 px Marker cell");
   assert.equal(cell.kids.some((k) => k.path), false);
   assert.ok(mock.texts.includes("17"));
+  assert.equal(cell.kids.find((k) => k.calls.text_size).calls.text_size[0], 11);
 });
 
 test("a tab with no valid position draws an empty Marker cell", async () => {

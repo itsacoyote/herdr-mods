@@ -17,6 +17,7 @@ const TAB_PAD_L = 14;
 const TAB_PAD_R = 20;
 const TAB_TEXT = 13;
 const MARKER_PX = 16;
+const MARKER_TEXT = 11;
 const GLYPH_CELL_W = 10;
 const GLYPH_CELL_H = 14;
 const GLYPH_GAP = 9;
@@ -56,7 +57,7 @@ export default class CogitatorTabs extends View {
     const markerCell = (marker) =>
       h_flex().w(MARKER_PX).h(MARKER_PX).flex_none().items_center().justify_center()
         .when(Boolean(marker?.file), (el) => el.child(svg(`${GLYPH}${marker.file}.svg`).size(MARKER_PX).flex_none()))
-        .when(Boolean(marker?.text), (el) => el.child(div().text_size(TAB_TEXT).whitespace_nowrap().child(marker.text)));
+        .when(Boolean(marker?.text), (el) => el.child(div().text_size(MARKER_TEXT).whitespace_nowrap().child(marker.text)));
 
     const tabEl = (tab, i) => {
       const view = tabView(tab);
