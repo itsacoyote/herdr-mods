@@ -30,9 +30,6 @@ test("closing a space keeps every other space's world", () => {
   const after = assignIcons(start, [entry("s1"), entry("s3")]);
   assert.equal(after.changed, false);
   assert.deepEqual(after.saved, start);
-  const grown = assignIcons(start, [entry("s1"), entry("s3")]).saved;
-  assert.equal(grown.worlds.s1, start.worlds.s1);
-  assert.equal(grown.worlds.s3, start.worlds.s3);
 });
 
 test("the 17th space wraps to the least-used world", () => {
