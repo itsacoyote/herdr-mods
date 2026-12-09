@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, machines, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX, NAME_MAX } from "./model.js";
+import { spaces, agents, machines, panes, home, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
+import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX, NAME_MAX, homeIcon } from "./model.js";
 import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
 import { STATUS, TONES, BLINK_RAIL, tone, blink, amber } from "./status.js";
@@ -34,10 +34,11 @@ const ALERT_TITLE = 12;
 const RAIL_W = COLLAPSED_PX;
 const RAIL_GAP_H = 8;
 const RAIL_WORLD_H = 32;
-const RAIL_UNIT_H = 30;
+const RAIL_AGENT_H = 30;
 const RAIL_GLYPH = 22;
 const GLYPH_CELL_W = 10;
 const GLYPH_CELL_H = 14;
+const MARKER_TEXT = 13;
 const RAIL_HALO = 12;
 const RAIL_HALO_INSET = 3;
 const ORNAMENT_W = 40;
@@ -106,7 +107,8 @@ export default class CogitatorSide extends View {
     const saved = this.syncIcons(tree, spaceList);
     setAgentOrder(agentOrder(tree));
 
-    const world = (id) => svg(`${GLYPH}${ROSTER.worlds[saved.worlds[id]]}.svg`);
+    const rawSpaces = new Map(spaceList.map((s) => [s.id, s]));
+    const world = (id) => svg(`${GLYPH}${homeIcon(rawSpaces.get(id), panes(), home()) ?? ROSTER.worlds[saved.worlds[id]]}.svg`);
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
@@ -170,6 +172,13 @@ export default class CogitatorSide extends View {
 
     const emptyCell = (size) => div().size(size).flex_none();
 
+    const markerCell = (numeral, color, size) => {
+      if (!numeral) return emptyCell(size);
+      if (numeral.file) return svg(`${GLYPH}${numeral.file}.svg`).size(size).flex_none().text_color(color);
+      return div().size(size).flex_none().flex().items_center().justify_center().overflow_hidden()
+        .text_size(MARKER_TEXT).font_family("JetBrains Mono").text_color(color).child(numeral.text);
+    };
+
     const glyphCell = (glyph) =>
       h_flex().w(GLYPH_CELL_W).h(GLYPH_CELL_H).flex_none().items_center().justify_center().child(glyph);
 
@@ -188,7 +197,7 @@ export default class CogitatorSide extends View {
         .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
-        .child(emptyCell(22))
+        .child(markerCell(a.numeral, iconColor, 22))
         .child(div().min_w(0).truncate().text_size(NAME_TEXT).text_color(tone(status.nameTone, t)).child(caps(a.name)))
         .when(!compact, (el) => el.child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader)))
         .when(compact, (el) => el.child(div().flex_1()))
@@ -252,15 +261,15 @@ export default class CogitatorSide extends View {
         .tooltip(tooltipOf(caps(space.name), STATUS[space.status].word))
         .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground));
 
-    const railUnit = (a, spaceName, tabName) => {
+    const railAgent = (a, spaceName, tabName) => {
       const color = tone(STATUS[a.status].iconTone, t);
       const mark = railMark(a.status, color);
-      return pressable(h_flex().relative().w_full().h(RAIL_UNIT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+      return pressable(h_flex().relative().w_full().h(RAIL_AGENT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .when(!a.focused, hoverRaised)
         .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
-        .child(emptyCell(RAIL_GLYPH))
+        .child(markerCell(a.numeral, color, RAIL_GLYPH))
         .when(mark !== null, (el) => el.child(mark));
     };
 
@@ -280,7 +289,7 @@ export default class CogitatorSide extends View {
             tree.flatMap((node, i) => [
               ...(i > 0 ? [ornament()] : []),
               railWorld(node),
-              ...node.agents.map((a) => railUnit(a, node.space.name, a.tabName)),
+              ...node.agents.map((a) => railAgent(a, node.space.name, a.tabName)),
             ]),
           ),
         );

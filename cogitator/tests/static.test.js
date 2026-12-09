@@ -5,6 +5,7 @@ import { join, relative, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROSTER } from "../mods/cogitator-side/assign.js";
 import { STATUS } from "../mods/cogitator-side/status.js";
+import { MARKER_COUNT } from "../mods/cogitator-side/marker.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const at = (...p) => join(root, ...p);
@@ -116,6 +117,12 @@ test("the tab bar's Marker glyphs are byte copies of the sidebar's", () => {
   for (const f of side) assert.ok(readFileSync(join(glyphDir("cogitator-tabs"), f)).equals(readFileSync(join(glyphDir("cogitator-side"), f))), f);
 });
 
+test("the glyph folders hold exactly the world, Terra, Mars and Marker glyphs", () => {
+  const files = (names) => names.map((n) => `${n}.svg`).sort();
+  assert.deepEqual(readdirSync(glyphDir("cogitator-side")).sort(), files([...ROSTER.worlds, "holyterra", "sacredmars", ...MARKER_GLYPHS]));
+  assert.deepEqual(readdirSync(glyphDir("cogitator-tabs")).sort(), files(MARKER_GLYPHS));
+});
+
 test("the three icon credits files are identical and name the source sheet, its author and its terms", () => {
   const files = [at("mods", "cogitator-side", "icons", "CREDITS.md"), at("design", "icons", "CREDITS.md"), at("mods", "cogitator-tabs", "icons", "CREDITS.md")];
   const [first, ...rest] = files.map((f) => readFileSync(f));
@@ -156,7 +163,7 @@ test("every STATUS size is the viewBox of its icon", () => {
 });
 
 test("every roster name has a 24x24 glyph and every status icon exists", () => {
-  for (const name of ROSTER.worlds) {
+  for (const name of [...ROSTER.worlds, "holyterra", "sacredmars", ...Array.from({ length: MARKER_COUNT }, (_, i) => `marker${i + 1}`)]) {
     const svg = read("mods", "cogitator-side", "icons", "glyph", `${name}.svg`);
     assert.match(svg, /viewBox="0 0 24 24"/, name);
     assert.match(svg, /width="24"/, name);

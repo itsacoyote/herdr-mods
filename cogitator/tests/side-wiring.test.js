@@ -142,7 +142,7 @@ test("saved icons from an earlier session are used and not rewritten", async () 
   assert.equal(storage.writes, 0);
 });
 
-test("old saved icons with a units block load their worlds and the next save drops units", async () => {
+test("old stored data with units still draws the saved worlds and the next save drops units", async () => {
   storage.setItem("icons", JSON.stringify({ worlds: { s1: 3 }, units: { t1: { space: "s1", unit: 5 } } }));
   load({ spaces: [space("s1", "alpha"), space("s2", "beta")], agents: [agent("t1", "s1")] });
   const { render } = await mount(SIDE);
@@ -162,6 +162,138 @@ test("closing one space keeps the other rows' world icons", async () => {
   render();
   render();
   assert.deepEqual(glyphs(), [worldB]);
+});
+
+const tabAt = (id, index) => ({ id, name: id, index });
+const sidebarLayoutPx = (px) => ({ id: "root", type: "row", children: [{ id: "main", type: "block" }, { id: "sidebar", type: "column", size: { px } }] });
+const boxesOf = (file) => mock.svgBoxes.filter((b) => b.path.endsWith(file));
+const cellWithText = (text) => mock.els.find((el) => el.calls.child?.[0] === text);
+const atHome = (spaceId, cwd) => {
+  mock.home = "/home/u";
+  mock.panes = [{ terminal: `p-${spaceId}`, tab: `${spaceId}-t1`, cwd }];
+};
+const homeSpace = (id) => space(id, id, { tabs: [tabAt(`${id}-t1`, 1)] });
+const rowAndRailGlyphs = async (spaceId) => {
+  const { render } = await mount(SIDE);
+  mock.layout = sidebarLayoutPx(240);
+  render();
+  const row = glyphs().filter((g) => !g.startsWith("marker"));
+  mock.layout = sidebarLayoutPx(44);
+  mock.svgs = [];
+  render();
+  return [row, glyphs().filter((g) => !g.startsWith("marker"))];
+};
+
+test("a space whose first terminal is at home shows Holy Terra in the row and the rail", async () => {
+  atHome("s1", "/home/u");
+  load({ spaces: [homeSpace("s1")], agents: [] });
+  assert.deepEqual(await rowAndRailGlyphs("s1"), [["holyterra.svg"], ["holyterra.svg"]]);
+});
+
+test("a space at home/github shows Sacred Mars; a subfolder shows its saved world", async () => {
+  atHome("s1", "/home/u/github");
+  load({ spaces: [homeSpace("s1")], agents: [] });
+  assert.deepEqual(await rowAndRailGlyphs("s1"), [["sacredmars.svg"], ["sacredmars.svg"]]);
+
+  mock.reset();
+  mock.theme = THEME;
+  mock.machines = [{ name: null, layout: "ready" }];
+  storage.clear();
+  atHome("s1", "/home/u/github/foo");
+  load({ spaces: [homeSpace("s1")], agents: [] });
+  assert.deepEqual(await rowAndRailGlyphs("s1"), [["forgeworld.svg"], ["forgeworld.svg"]]);
+});
+
+test("moving a Terra space's terminal into a repo shows its saved world without writing storage", async () => {
+  atHome("s1", "/home/u");
+  load({ spaces: [homeSpace("s1")], agents: [] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(glyphs(), ["holyterra.svg"]);
+  const before = storage.getItem("icons");
+  storage.writes = 0;
+  mock.panes[0].cwd = "/home/u/github/foo";
+  mock.svgs = [];
+  render();
+  assert.deepEqual(glyphs(), ["forgeworld.svg"]);
+  assert.equal(storage.writes, 0);
+  assert.equal(storage.getItem("icons"), before);
+});
+
+const markerFixture = (status = "idle", tabIndex = 3) => {
+  load({
+    spaces: [space("s1", "forge", { tabs: [tabAt("s1-t", tabIndex)] })],
+    agents: [agent("t1", "s1", { tab: "s1-t", status, title: "scout" })],
+  });
+};
+
+test("an agent row and its rail cell show the Marker of the agent's tab, tinted with its status tone", async () => {
+  markerFixture("done");
+  const { render } = await mount(SIDE);
+  mock.layout = sidebarLayoutPx(240);
+  render();
+  assert.deepEqual(boxesOf("marker3.svg").map((b) => [b.w, b.h, b.calls.text_color[0]]), [[22, 22, THEME.foreground]]);
+  mock.layout = sidebarLayoutPx(44);
+  mock.svgBoxes = [];
+  render();
+  assert.deepEqual(boxesOf("marker3.svg").map((b) => [b.w, b.h, b.calls.text_color[0]]), [[22, 22, THEME.foreground]]);
+
+  markerFixture("idle");
+  mock.svgBoxes = [];
+  render();
+  assert.equal(boxesOf("marker3.svg")[0].calls.text_color[0], THEME.dim);
+});
+
+test("a blocked agent's Marker is amber", async () => {
+  markerFixture("blocked");
+  const { render } = await mount(SIDE);
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayoutPx(px);
+    mock.svgBoxes = [];
+    render();
+    assert.equal(boxesOf("marker3.svg")[0].calls.text_color[0], THEME.blocked, `${px}px`);
+  }
+});
+
+test("closing a tab renumbers the remaining agents' Markers", async () => {
+  load({
+    spaces: [space("s1", "forge", { tabs: [tabAt("a", 1), tabAt("b", 2), tabAt("c", 3)] })],
+    agents: ["a", "b", "c"].map((tab) => agent(`t-${tab}`, "s1", { tab })),
+  });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(glyphs().filter((g) => g.startsWith("marker")), ["marker1.svg", "marker2.svg", "marker3.svg"]);
+  load({
+    spaces: [space("s1", "forge", { tabs: [tabAt("a", 1), tabAt("c", 2)] })],
+    agents: ["a", "c"].map((tab) => agent(`t-${tab}`, "s1", { tab })),
+  });
+  mock.svgs = [];
+  render();
+  assert.deepEqual(glyphs().filter((g) => g.startsWith("marker")), ["marker1.svg", "marker2.svg"]);
+});
+
+test("an agent in tab 17 shows 17 as text in a 22 px cell", async () => {
+  markerFixture("done", 17);
+  const { render } = await mount(SIDE);
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayoutPx(px);
+    mock.els = [];
+    render();
+    const cell = cellWithText("17");
+    assert.ok(cell, `${px}px: no "17" cell`);
+    assert.deepEqual([cell.w, cell.h], [22, 22], `${px}px`);
+    assert.equal(cell.calls.text_color[0], THEME.foreground, `${px}px tint`);
+    assert.equal(cell.calls.font_family[0], "JetBrains Mono");
+  }
+  assert.ok(!glyphs().some((g) => g.startsWith("marker")));
+});
+
+test("an agent whose tab has no position draws an empty cell of the same size", async () => {
+  load({ spaces: [space("s1", "forge")], agents: [agent("t1", "s1")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.ok(!glyphs().some((g) => g.startsWith("marker")));
+  assert.ok(mock.els.some((el) => el.w === 22 && el.h === 22 && el.kids.length === 0));
 });
 
 test("a closed space's saved world is removed after two agreeing renders, not one", async () => {
@@ -206,7 +338,7 @@ test("the section row shows the space count as two digits", async () => {
 });
 
 const blocked = (address, spaceId, extra = {}) => agent(address, spaceId, { status: "blocked", title: `job ${address}`, ...extra });
-const withTab = (id, name, extra = {}) => space(id, name, { tabs: [{ id: `${id}-tab`, name }], ...extra });
+const withTab = (id, name, extra = {}) => space(id, name, { tabs: [{ id: `${id}-tab`, name, index: 1 }], ...extra });
 
 test("the alert box appears only while an agent is blocked and names agent, space and tab", async () => {
   const quiet = { spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] };
@@ -281,7 +413,7 @@ const sidebarLayout = (px) => ({ id: "root", type: "row", children: [{ id: "main
 const narrow = (extra = {}) => {
   mock.layout = sidebarLayout(44);
   load({
-    spaces: [withTab("s1", "forge", { status: "blocked" }), space("s2", "beta", { status: "working" })],
+    spaces: [withTab("s1", "forge", { status: "blocked" }), space("s2", "beta", { status: "working", tabs: [{ id: "s2-tab", index: 2 }] })],
     agents: [
       agent("t1", "s1", { status: "blocked", title: "refactor" }),
       agent("t2", "s1", { status: "idle", title: "scout" }),
@@ -300,7 +432,8 @@ test("a sidebar narrower than 160 px shows no name or status-word text", async (
   for (const word of ["FORGE", "REFACTOR", "SCOUT", "ORDERS", "WORKING", "STANDBY", "DONE", "BLK", "WKG", "SBY", "DNE", "SPACES", "HERDR", "AWAITING"]) {
     assert.ok(!shown.includes(word), `${word} shown in the rail`);
   }
-  assert.ok(glyphs().length >= 2, "world glyphs missing");
+  assert.deepEqual(glyphs().filter((g) => !g.startsWith("marker")).length, 2, "world glyphs missing");
+  assert.deepEqual(glyphs().filter((g) => g.startsWith("marker")), ["marker1.svg", "marker1.svg", "marker1.svg", "marker2.svg"]);
 
   mock.layout = sidebarLayout(160);
   render();
@@ -335,7 +468,7 @@ test("rail cells click through to space.select and agent.focus", async () => {
   assert.equal(mock.labels["agent:t1"], "refactor, orders");
 });
 
-test("a rail unit's tooltip reads name, status, space and tab", async () => {
+test("a rail agent's tooltip reads name, status, space and tab", async () => {
   narrow();
   const { render } = await mount(SIDE);
   render();
@@ -387,13 +520,13 @@ test("the rail cog restores the saved wide width or 240", async () => {
 
 const boxOf = (file) => mock.svgBoxes.find((b) => b.path.endsWith(file));
 
-test("idle units have no corner mark and blocked units have an amber mark", async () => {
+test("idle agents have no corner mark and blocked agents have an amber mark", async () => {
   mock.layout = sidebarLayout(44);
   load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "idle" })] });
   const { render } = await mount(SIDE);
   mock.textColors = [];
   render();
-  assert.ok(!mock.svgs.some((p) => p.includes("rail-mark")), "idle unit has a mark");
+  assert.ok(!mock.svgs.some((p) => p.includes("rail-mark")), "idle agent has a mark");
   assert.ok(!mock.texts.includes("▌"));
   assert.ok(!mock.textColors.includes(THEME.blocked));
 
@@ -416,7 +549,7 @@ test("rail corner marks sit on a chrome halo", async () => {
   }
 });
 
-test("done units get a check mark and working units blink", async () => {
+test("done agents get a check mark and working agents blink", async () => {
   mock.layout = sidebarLayout(44);
   load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "done" }), agent("t2", "s1", { status: "working" })] });
   const { render } = await mount(SIDE);
@@ -588,7 +721,7 @@ test("a working agent's blinking cursor is tinted accent in the wide row", async
   assert.equal(mock.textColors.filter((c) => c === THEME.accent).length, 2);
 });
 
-test("a working unit's blinking cursor is tinted accent in the rail", async () => {
+test("a working agent's blinking cursor is tinted accent in the rail", async () => {
   mock.layout = sidebarLayout(44);
   load({ spaces: [withTab("s1", "forge")], agents: [agent("t1", "s1", { status: "working" })] });
   const { render } = await mount(SIDE);
@@ -753,10 +886,24 @@ test("every svg path a render draws exists in the item folder", async () => {
   const drawn = new Set();
   const collect = () => mock.svgs.forEach((p) => drawn.add(p));
   const remote = space("s2", "far", { machine: "box" });
-  const spaces = [withTab("s1", "forge", { status: "blocked" }), remote];
+  const tabIn = (id, index) => ({ id, name: id, index });
+  const manyTabs = [1, 16, 17].map((index) => tabIn(`m${index}`, index));
+  const spaces = [
+    withTab("s1", "forge", { status: "blocked" }),
+    remote,
+    space("s3", "terra", { tabs: [tabIn("h1", 1)] }),
+    space("s4", "mars", { tabs: [tabIn("g1", 1)] }),
+    space("s5", "many", { tabs: manyTabs }),
+  ];
+  mock.home = "/home/u";
+  mock.panes = [
+    { terminal: "p1", tab: "h1", cwd: "/home/u" },
+    { terminal: "p2", tab: "g1", cwd: "/home/u/github" },
+  ];
+  const markerAgents = manyTabs.map((tab) => agent(`m${tab.index}`, "s5", { tab: tab.id, status: "idle", title: tab.id }));
 
   mock.layout = sidebarLayout(240);
-  load({ spaces, agents: everyStatus });
+  load({ spaces, agents: [...everyStatus, ...markerAgents] });
   const side = await mount(SIDE);
   side.render();
   collect();
@@ -765,7 +912,7 @@ test("every svg path a render draws exists in the item folder", async () => {
   side.render();
   collect();
 
-  const tabList = everyStatus.map((a, i) => ({ id: `tb${i}`, index: i, name: a.title, named: true, active: i === 0, status: a.status }));
+  const tabList = everyStatus.map((a, i) => ({ id: `tb${i}`, index: i + 1, name: a.title, named: true, active: i === 0, status: a.status }));
   mock.spaces = [space("s1", "forge", { active: true, tabs: tabList })];
   const tabs = await mount(TABS);
   tabs.render();
