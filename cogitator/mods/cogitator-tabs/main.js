@@ -15,7 +15,6 @@ const BAR_PAD_L = 8;
 const TAB_GAP = 2;
 const TAB_PAD_L = 14;
 const TAB_PAD_R = 20;
-const TAB_TEXT = 13;
 const MARKER_PX = 16;
 const MARKER_TEXT = 11;
 const GLYPH_CELL_W = 10;
