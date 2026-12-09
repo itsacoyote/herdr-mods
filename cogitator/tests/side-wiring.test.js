@@ -243,7 +243,7 @@ test("a blocked agent's Marker is amber", async () => {
   const { render } = await mount(SIDE);
   for (const px of [240, 44]) {
     mock.layout = sidebarLayout(px);
-      render();
+    render();
     assert.equal(boxesOf("marker3.svg")[0].calls.text_color[0], THEME.blocked, `${px}px`);
   }
 });
@@ -269,7 +269,7 @@ test("an agent in tab 17 shows 17 as text in a 22 px cell", async () => {
   const { render } = await mount(SIDE);
   for (const px of [240, 44]) {
     mock.layout = sidebarLayout(px);
-      render();
+    render();
     const cell = cellWithText("17");
     assert.ok(cell, `${px}px: no "17" cell`);
     assert.deepEqual([cell.w, cell.h], [22, 22], `${px}px`);
@@ -289,6 +289,7 @@ test("an agent whose tab has no position draws an empty cell of the same size", 
     render();
     const row = byId("agent:t1");
     assert.ok(row.kids.some((kid) => !kid.path && kid.w === 22 && kid.h === 22 && kid.kids.length === 0), `${px}px: no empty 22 px cell`);
+    assert.equal(mock.labels["agent:t1"], "Codex, standby", `${px}px: a label without a position names no tab`);
   }
 });
 
@@ -881,7 +882,6 @@ test("every svg path a render draws exists in the item folder", async () => {
   const drawn = new Set();
   const collect = () => mock.svgs.forEach((p) => drawn.add(p));
   const remote = space("s2", "far", { machine: "box" });
-  const tabIn = (id, index) => ({ id, name: id, index });
   const manyTabs = [1, 16, 17].map((index) => tabAt(`m${index}`, index));
   const spaces = [
     withTab("s1", "forge", { status: "blocked" }),
