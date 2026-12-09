@@ -1,3 +1,4 @@
+import { markerOf } from "./marker.js";
 import { statusOf } from "./status.js";
 import { displayText, cleanName, TITLE_SCAN_MAX } from "./text.js";
 
@@ -34,6 +35,20 @@ export function agentName(agent, tab) {
   return skip ? (program ?? "agent") : title;
 }
 
+const trimSlashes = (path) => (path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
+
+// Assumes panes() lists a tab's panes in Herdr's order, so the first terminal here is the tab's first terminal.
+export function homeIcon(space, panes, home) {
+  if (space.machine != null || typeof home !== "string" || !home) return null;
+  const lowest = (space.tabs ?? []).reduce((best, tab) => (best === undefined || tab.index < best.index ? tab : best), undefined);
+  const first = lowest && panes.find((pane) => pane.terminal != null && pane.tab === lowest.id);
+  if (typeof first?.cwd !== "string" || !first.cwd) return null;
+  const folder = trimSlashes(first.cwd);
+  const base = trimSlashes(home);
+  if (folder === base) return "holyterra";
+  return folder === `${base === "/" ? "" : base}/github` ? "sacredmars" : null;
+}
+
 export function sidebarTree(spaces, agents) {
   const tabsById = new Map(spaces.flatMap((space) => (space.tabs ?? []).map((tab) => [tab.id, tab])));
   return spaces.map((space) => ({
@@ -55,6 +70,7 @@ export function sidebarTree(spaces, agents) {
           focused: Boolean(agent.focused),
           tab: agent.tab,
           tabName: cleanName(tab?.name ?? agent.tab_name, NAME_MAX) ?? "",
+          numeral: markerOf(tab?.index ?? agent.tab_index),
         };
       }),
   }));

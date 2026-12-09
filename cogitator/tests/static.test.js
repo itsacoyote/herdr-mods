@@ -512,6 +512,10 @@ test("the two status.js copies and the tab bar's status icons are byte-identical
   assert.deepEqual(tabIcons.sort(), shared.sort());
 });
 
+test("the two marker.js copies are byte-identical", () => {
+  assert.ok(readFileSync(at("mods", "cogitator-tabs", "marker.js")).equals(readFileSync(at("mods", "cogitator-side", "marker.js"))));
+});
+
 test("text.js writes its invisible characters as escapes", () => {
   const source = readFileSync(at("mods", "cogitator-side", "text.js"), "utf8");
   assert.match(source, /^[\x00-\x7f]*$/);
