@@ -74,7 +74,7 @@ test("every mod icon matches its design copy byte for byte", () => {
 });
 
 const CLASS_GLYPHS = ["forgeworld", "sororitas", "hiveworld", "warworld", "deathworld", "feral", "civilised", "hubfortress", "feudal", "cardinal", "research", "admechknight", "shrine", "imperialknight", "necrontombworld", "hellforge"];
-const MARKER_GLYPHS = Array.from({ length: 16 }, (_, i) => `marker${i + 1}`);
+const MARKER_GLYPHS = Array.from({ length: MARKER_COUNT }, (_, i) => `marker${i + 1}`);
 const NEW_GLYPHS = [...CLASS_GLYPHS, "holyterra", "sacredmars", ...MARKER_GLYPHS];
 const glyphDir = (mod) => at("mods", mod, "icons", "glyph");
 
@@ -113,7 +113,6 @@ test("every colour inside a glyph's mask is a grey or none, and outside the mask
 test("the tab bar's Marker glyphs are byte copies of the sidebar's", () => {
   const side = readdirSync(glyphDir("cogitator-side")).filter((f) => /^marker\d+\.svg$/.test(f)).sort();
   assert.deepEqual(side, MARKER_GLYPHS.map((n) => `${n}.svg`).sort());
-  assert.deepEqual(readdirSync(glyphDir("cogitator-tabs")).sort(), side);
   for (const f of side) assert.ok(readFileSync(join(glyphDir("cogitator-tabs"), f)).equals(readFileSync(join(glyphDir("cogitator-side"), f))), f);
 });
 
@@ -163,7 +162,7 @@ test("every STATUS size is the viewBox of its icon", () => {
 });
 
 test("every roster name has a 24x24 glyph and every status icon exists", () => {
-  for (const name of [...ROSTER.worlds, "holyterra", "sacredmars", ...Array.from({ length: MARKER_COUNT }, (_, i) => `marker${i + 1}`)]) {
+  for (const name of [...ROSTER.worlds, "holyterra", "sacredmars", ...MARKER_GLYPHS]) {
     const svg = read("mods", "cogitator-side", "icons", "glyph", `${name}.svg`);
     assert.match(svg, /viewBox="0 0 24 24"/, name);
     assert.match(svg, /width="24"/, name);

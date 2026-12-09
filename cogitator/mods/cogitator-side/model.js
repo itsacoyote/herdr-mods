@@ -63,6 +63,7 @@ export function sidebarTree(spaces, agents) {
       .filter((agent) => agent.space === space.id)
       .map((agent) => {
         const tab = tabsById.get(agent.tab);
+        const index = tab?.index ?? agent.tab_index;
         return {
           address: agent.address,
           name: agentName(agent, tab),
@@ -70,7 +71,8 @@ export function sidebarTree(spaces, agents) {
           focused: Boolean(agent.focused),
           tab: agent.tab,
           tabName: cleanName(tab?.name ?? agent.tab_name, NAME_MAX) ?? "",
-          numeral: markerOf(tab?.index ?? agent.tab_index),
+          numeral: markerOf(index),
+          position: Number.isInteger(index) && index >= 1 ? index : null,
         };
       }),
   }));

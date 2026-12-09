@@ -85,13 +85,13 @@ test("sidebarTree keeps spaces() order and puts each agent under its space with 
     {
       space: { id: "s2", name: "beta", machine: null, active: true, status: "working" },
       agents: [
-        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy", numeral: null },
-        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy", numeral: null },
+        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy", numeral: null, position: null },
+        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy", numeral: null, position: null },
       ],
     },
     {
       space: { id: "s1", name: "alpha", machine: null, active: false, status: "idle" },
-      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2", numeral: null }],
+      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2", numeral: null, position: null }],
     },
   ]);
   assert.deepEqual(sidebarTree([], agents), []);
@@ -279,6 +279,14 @@ test("an agent's numeral follows its tab's index and changes when the tab moves"
   assert.deepEqual(after[0].agents[0].numeral, { file: "marker1" });
   const far = sidebarTree([space({ tabs: [tab({ id: "t2", index: 20 })] })], agents);
   assert.deepEqual(far[0].agents[0].numeral, { text: "20" });
+});
+
+test("an agent's position is its tab index, or null when unknown", () => {
+  const pos = (spaces, over) => sidebarTree(spaces, [agent({ tab: "t1", ...over })])[0].agents[0].position;
+  assert.equal(pos([space({ tabs: [tab({ id: "t1", index: 17 })] })], {}), 17);
+  assert.equal(pos([space({ tabs: [] })], { tab_index: 4 }), 4);
+  assert.equal(pos([space({ tabs: [] })], { tab_index: 0 }), null);
+  assert.equal(pos([space({ tabs: [] })], {}), null);
 });
 
 test("two agents in one tab share its numeral", () => {

@@ -108,13 +108,16 @@ export default class CogitatorSide extends View {
     setAgentOrder(agentOrder(tree));
 
     const rawSpaces = new Map(spaceList.map((s) => [s.id, s]));
-    const world = (id) => svg(`${GLYPH}${homeIcon(rawSpaces.get(id), panes(), home()) ?? ROSTER.worlds[saved.worlds[id]]}.svg`);
+    const livePanes = panes();
+    const homeFolder = home();
+    const world = (id) => svg(`${GLYPH}${homeIcon(rawSpaces.get(id), livePanes, homeFolder) ?? ROSTER.worlds[saved.worlds[id]]}.svg`);
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
     // aria_selected is documented for list options, not buttons, so the state is also spoken in the label.
     const spaceLabel = (space, members) => `${space.name}, ${agentCount(members.length)}${space.active ? ", active" : ""}`;
-    const agentLabel = (a) => `${a.name}, ${STATUS[a.status].word.toLowerCase()}${a.focused ? ", focused" : ""}`;
+    const agentLabel = (a) =>
+      `${a.name}, ${STATUS[a.status].word.toLowerCase()}${a.position ? `, tab ${a.position}` : ""}${a.focused ? ", focused" : ""}`;
 
     const measured = this.currentWidth();
     const narrow = measured != null && isNarrow(measured);
@@ -176,7 +179,7 @@ export default class CogitatorSide extends View {
       if (!numeral) return emptyCell(size);
       if (numeral.file) return svg(`${GLYPH}${numeral.file}.svg`).size(size).flex_none().text_color(color);
       return div().size(size).flex_none().flex().items_center().justify_center().overflow_hidden()
-        .text_size(MARKER_TEXT).font_family("JetBrains Mono").text_color(color).child(numeral.text);
+        .text_size(MARKER_TEXT).text_color(color).child(numeral.text);
     };
 
     const glyphCell = (glyph) =>
