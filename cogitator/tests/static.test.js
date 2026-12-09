@@ -77,6 +77,8 @@ const CLASS_GLYPHS = ["forgeworld", "sororitas", "hiveworld", "warworld", "death
 const MARKER_GLYPHS = Array.from({ length: MARKER_COUNT }, (_, i) => `marker${i + 1}`);
 const NEW_GLYPHS = [...CLASS_GLYPHS, "holyterra", "sacredmars", ...MARKER_GLYPHS];
 const glyphDir = (mod) => at("mods", mod, "icons", "glyph");
+// An allow-list, so an event attribute smuggled in from the sheet fails here too.
+const GLYPH_ATTRS = new Set(["xmlns", "viewBox", "width", "height", "id", "maskUnits", "x", "y", "mask", "d", "cx", "cy", "r", "rx", "ry", "fill", "fill-rule", "stroke", "stroke-width", "stroke-linejoin", "stroke-linecap", "transform"]);
 
 test("every new glyph is a 24x24 mask over currentColor with no clipPath, text, filter, style or external reference", () => {
   assert.equal(NEW_GLYPHS.length, 34);
@@ -87,7 +89,7 @@ test("every new glyph is a 24x24 mask over currentColor with no clipPath, text, 
     assert.match(svg, new RegExp(`<mask id="cgm-${name}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">`), name);
     assert.match(svg, new RegExp(`<rect width="24" height="24" fill="currentColor" mask="url\\(#cgm-${name}\\)"/>`), name);
     assert.doesNotMatch(svg, /<(clipPath|text|filter|use|image|style|script|foreignObject|linearGradient|radialGradient|pattern)\b/i, name);
-    for (const attr of ["style", "class", "href", "xlink:href", "clip-path", "filter"]) assert.ok(!new RegExp(`\\s${attr}=`).test(svg), `${name} has ${attr}`);
+    for (const [, attr] of svg.matchAll(/\s([\w:-]+)=/g)) assert.ok(GLYPH_ATTRS.has(attr), `${name} has ${attr}`);
     assert.deepEqual(svg.match(/url\([^)]*\)/g), [`url(#cgm-${name})`], `${name} references`);
     assert.doesNotMatch(svg, /inkscape|sodipodi/, name);
     assert.ok(!/\sid=/.test(svg.replace(/<mask id="cgm-[^"]+"/, "<mask")), `${name} has a stray id`);
