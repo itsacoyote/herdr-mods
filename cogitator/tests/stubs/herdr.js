@@ -1,6 +1,6 @@
 // Stand-in for Herdr's `herdr` module: tests set fields on `mock` and read back what the mod called.
 const initial = () => ({
-  spaces: [], agents: [], terminals: [], machines: [], layout: {}, theme: {}, settings: {},
+  spaces: [], agents: [], terminals: [], panes: [], home: null, machines: [], layout: {}, theme: {}, settings: {},
   window: { visible: true }, props: {}, checking: false,
   runCalls: [], orderCalls: [],
   clicks: {}, tooltips: {}, labels: {}, texts: [], svgs: [], fills: [], textColors: [], onSize: null, scrolls: [], hovers: {},
@@ -14,6 +14,8 @@ export const mock = {
 export const spaces = () => mock.spaces;
 export const agents = () => mock.agents;
 export const terminals = () => mock.terminals;
+export const panes = () => mock.panes;
+export const home = () => mock.home;
 export const machines = () => mock.machines;
 export const layout = () => mock.layout;
 export const theme = () => mock.theme;

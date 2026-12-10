@@ -1,3 +1,4 @@
+import { markerOf } from "./marker.js";
 import { statusOf } from "./status.js";
 import { displayText, cleanName, TITLE_SCAN_MAX } from "./text.js";
 
@@ -34,6 +35,20 @@ export function agentName(agent, tab) {
   return skip ? (program ?? "agent") : title;
 }
 
+const trimSlashes = (path) => (path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
+
+// Assumes panes() lists a tab's panes in Herdr's order, so the first terminal here is the tab's first terminal.
+export function homeIcon(space, panes, home) {
+  if (space.machine != null || typeof home !== "string" || !home) return null;
+  const lowest = (space.tabs ?? []).reduce((best, tab) => (best === undefined || tab.index < best.index ? tab : best), undefined);
+  const first = lowest && panes.find((pane) => pane.terminal != null && pane.tab === lowest.id);
+  if (typeof first?.cwd !== "string" || !first.cwd) return null;
+  const folder = trimSlashes(first.cwd);
+  const base = trimSlashes(home);
+  if (folder === base) return "holyterra";
+  return folder === `${base === "/" ? "" : base}/github` ? "sacredmars" : null;
+}
+
 export function sidebarTree(spaces, agents) {
   const tabsById = new Map(spaces.flatMap((space) => (space.tabs ?? []).map((tab) => [tab.id, tab])));
   return spaces.map((space) => ({
@@ -48,6 +63,8 @@ export function sidebarTree(spaces, agents) {
       .filter((agent) => agent.space === space.id)
       .map((agent) => {
         const tab = tabsById.get(agent.tab);
+        const index = tab?.index ?? agent.tab_index;
+        const numeral = markerOf(index);
         return {
           address: agent.address,
           name: agentName(agent, tab),
@@ -55,6 +72,9 @@ export function sidebarTree(spaces, agents) {
           focused: Boolean(agent.focused),
           tab: agent.tab,
           tabName: cleanName(tab?.name ?? agent.tab_name, NAME_MAX) ?? "",
+          tabNamed: typeof tab?.named === "boolean" ? tab.named : null,
+          numeral,
+          position: numeral ? index : null,
         };
       }),
   }));
@@ -72,9 +92,17 @@ export function counts(tree) {
   };
 }
 
+// Without TabInfo.named, fall back to Herdr naming an unnamed tab by its position.
+export const tabRef = (position, name, named = null) => ({
+  position,
+  name: name && (named ?? name !== String(position)) ? name : null,
+});
+
 export const alerts = (tree) =>
   tree.flatMap((node) =>
-    node.agents.filter((agent) => agent.status === "blocked").map((agent) => ({ name: agent.name, space: node.space.name, tab: agent.tabName })),
+    node.agents
+      .filter((agent) => agent.status === "blocked")
+      .map((agent) => ({ name: agent.name, space: node.space.name, tab: agent.tabName, named: agent.tabNamed, position: agent.position })),
   );
 
 export const isNarrow = (px) => px < NARROW_PX;

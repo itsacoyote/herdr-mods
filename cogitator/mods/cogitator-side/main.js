@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, terminals, machines, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, counts, isNarrow, NARROW_PX, NAME_MAX } from "./model.js";
+import { spaces, agents, machines, panes, home, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
+import { sidebarTree, agentOrder, pad2, alerts, tabRef, counts, isNarrow, NARROW_PX, NAME_MAX, homeIcon } from "./model.js";
 import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
 import { STATUS, TONES, BLINK_RAIL, tone, blink, amber } from "./status.js";
@@ -34,10 +34,11 @@ const ALERT_TITLE = 12;
 const RAIL_W = COLLAPSED_PX;
 const RAIL_GAP_H = 8;
 const RAIL_WORLD_H = 32;
-const RAIL_UNIT_H = 30;
+const RAIL_AGENT_H = 30;
 const RAIL_GLYPH = 22;
 const GLYPH_CELL_W = 10;
 const GLYPH_CELL_H = 14;
+const MARKER_TEXT = 13;
 const RAIL_HALO = 12;
 const RAIL_HALO_INSET = 3;
 const ORNAMENT_W = 40;
@@ -67,6 +68,15 @@ const isolate = (text) => `\u2068${text}\u2069`;
 const caps = (text) => shout(text, NAME_MAX);
 const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
 
+// Groups are joined by " · "; without a position the name joins the "TAB" group.
+const fixedWord = (text) => ({ text, fixed: true });
+const tabGroups = ({ position, name }) => {
+  const shown = name === null ? [] : [{ text: caps(name), fixed: false }];
+  if (position === null) return shown.length ? [[fixedWord("TAB"), ...shown]] : [];
+  return [[fixedWord("TAB"), fixedWord(String(position))], ...(shown.length ? [shown] : [])];
+};
+const tabWords = (ref) => tabGroups(ref).map((group) => group.map((word) => word.text).join(" "));
+
 // The saved value comes from storage, so it is validated before it becomes a width.
 const savedWide = () => {
   const px = Number(localStorage.getItem(WIDE_KEY));
@@ -84,15 +94,11 @@ export default class CogitatorSide extends View {
     return this.width ?? sidebarPx();
   }
 
-  syncIcons(tree, spaceList, agentList) {
+  syncIcons(tree, spaceList) {
     // Read every render: other windows showing this mod share the stored value.
     const stored = parseSaved(localStorage.getItem(ICONS_KEY));
     // pruneIcons keeps these by reference as the next pass's baseline, so they must be fresh every render.
-    const live = {
-      spaces: new Set(spaceList.map((s) => s.id)),
-      terminals: new Set(terminals().map((t) => t.address)),
-      agents: new Set(agentList.map((a) => a.address)),
-    };
+    const live = { spaces: new Set(spaceList.map((s) => s.id)) };
     const assigned = assignIcons(stored, tree);
     const pruned = pruneIcons(assigned.saved, live, this.previous, machines());
     this.previous = pruned.next;
@@ -107,17 +113,20 @@ export default class CogitatorSide extends View {
     const spaceList = spaces();
     const agentList = agents();
     const tree = sidebarTree(spaceList, agentList);
-    const saved = this.syncIcons(tree, spaceList, agentList);
+    const saved = this.syncIcons(tree, spaceList);
     setAgentOrder(agentOrder(tree));
 
-    const world = (id) => svg(`${GLYPH}${ROSTER.worlds[saved.worlds[id]]}.svg`);
-    const unit = (address) => svg(`${GLYPH}${ROSTER.units[saved.units[address].unit]}.svg`);
+    const rawSpaces = new Map(spaceList.map((s) => [s.id, s]));
+    const livePanes = panes();
+    const homeFolder = home();
+    const world = (id) => svg(`${GLYPH}${homeIcon(rawSpaces.get(id), livePanes, homeFolder) ?? ROSTER.worlds[saved.worlds[id]]}.svg`);
 
     const agentCount = (n) => (n === 0 ? "no agents" : n === 1 ? "1 agent" : `${n} agents`);
 
     // aria_selected is documented for list options, not buttons, so the state is also spoken in the label.
     const spaceLabel = (space, members) => `${space.name}, ${agentCount(members.length)}${space.active ? ", active" : ""}`;
-    const agentLabel = (a) => `${a.name}, ${STATUS[a.status].word.toLowerCase()}${a.focused ? ", focused" : ""}`;
+    const agentLabel = (a) =>
+      `${a.name}, ${STATUS[a.status].word.toLowerCase()}${a.position ? `, tab ${a.position}` : ""}${a.focused ? ", focused" : ""}`;
 
     const measured = this.currentWidth();
     const narrow = measured != null && isNarrow(measured);
@@ -173,6 +182,15 @@ export default class CogitatorSide extends View {
     };
     const brackets = () => [true, false].flatMap((top) => [true, false].map((left) => bracket(top, left)));
 
+    const emptyCell = (size) => div().size(size).flex_none();
+
+    const markerCell = (numeral, color, size) => {
+      if (!numeral) return emptyCell(size);
+      if (numeral.file) return svg(`${GLYPH}${numeral.file}.svg`).size(size).flex_none().text_color(color);
+      return div().size(size).flex_none().flex().items_center().justify_center().overflow_hidden()
+        .text_size(MARKER_TEXT).text_color(color).child(numeral.text);
+    };
+
     const glyphCell = (glyph) =>
       h_flex().w(GLYPH_CELL_W).h(GLYPH_CELL_H).flex_none().items_center().justify_center().child(glyph);
 
@@ -191,7 +209,7 @@ export default class CogitatorSide extends View {
         .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
         .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
-        .child(unit(a.address).size(22).flex_none().text_color(iconColor))
+        .child(markerCell(a.numeral, iconColor, 22))
         .child(div().min_w(0).truncate().text_size(NAME_TEXT).text_color(tone(status.nameTone, t)).child(caps(a.name)))
         .when(!compact, (el) => el.child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader)))
         .when(compact, (el) => el.child(div().flex_1()))
@@ -200,20 +218,23 @@ export default class CogitatorSide extends View {
     };
 
     const alertField = (text, color) => div().text_size(ALERT_BODY).text_color(color).min_w(0).truncate().child(text);
-    const alertLine = ({ name, space: spaceName, tab }) =>
-      // Separate children: untrusted names must not affect each other's text direction.
+    const tabFields = (ref) =>
+      tabGroups(ref)
+        .flatMap((group, i) => (i ? [fixedWord("·"), ...group] : group))
+        .map((word) => (word.fixed ? alertField(word.text, t.muted).flex_none() : alertField(word.text, t.muted)));
+    // Separate children: untrusted names must not affect each other's text direction.
+    const alertLine = ({ name, space: spaceName, tab, named, position }) =>
       h_flex().gap(6).items_center().min_w(0)
         .child(alertField(caps(name), warn))
         .child(alertField("·", t.muted).flex_none())
         .child(alertField(caps(spaceName), t.muted))
-        .child(alertField("TAB", t.muted).flex_none())
-        .child(alertField(caps(tab), t.muted));
+        .children(tabFields(tabRef(position, tab, named)));
 
     const alertBox = (list) => {
       const asCount = list.length > ALERT_LIST_MAX;
       const label = asCount
         ? `${list.length} AGENTS AWAITING ORDERS`
-        : list.map(({ name, space: spaceName, tab }) => `${caps(name)} · ${caps(spaceName)} TAB ${caps(tab)}`).join(". ");
+        : list.map(({ name, space: spaceName, tab, named, position }) => [`${caps(name)} · ${caps(spaceName)}`, tabWords(tabRef(position, tab, named)).join(" · ")].join(" ").trim()).join(". ");
       return v_flex().id("alert").role("status").accessibility_label(`AWAITING ORDERS. ${label}`).mx(10).mb(12).px(11).pt(9).pb(10).gap(6).flex_none().border_1().border_color(warn)
         .child(
           h_flex().gap(8).items_center()
@@ -255,15 +276,15 @@ export default class CogitatorSide extends View {
         .tooltip(tooltipOf(caps(space.name), STATUS[space.status].word))
         .child(world(space.id).size(RAIL_GLYPH).flex_none().text_color(t.foreground));
 
-    const railUnit = (a, spaceName, tabName) => {
+    const railAgent = (a, spaceName) => {
       const color = tone(STATUS[a.status].iconTone, t);
       const mark = railMark(a.status, color);
-      return pressable(h_flex().relative().w_full().h(RAIL_UNIT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+      return pressable(h_flex().relative().w_full().h(RAIL_AGENT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .when(!a.focused, hoverRaised)
-        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), caps(tabName)))
-        .child(unit(a.address).size(RAIL_GLYPH).flex_none().text_color(color))
+        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), ...tabWords(tabRef(a.position, a.tabName, a.tabNamed))))
+        .child(markerCell(a.numeral, color, RAIL_GLYPH))
         .when(mark !== null, (el) => el.child(mark));
     };
 
@@ -283,7 +304,7 @@ export default class CogitatorSide extends View {
             tree.flatMap((node, i) => [
               ...(i > 0 ? [ornament()] : []),
               railWorld(node),
-              ...node.agents.map((a) => railUnit(a, node.space.name, a.tabName)),
+              ...node.agents.map((a) => railAgent(a, node.space.name)),
             ]),
           ),
         );

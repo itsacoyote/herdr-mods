@@ -18,19 +18,24 @@ beforeEach(() => {
   mock.theme = THEME;
 });
 
-test("tabView caps the label and shows no glyph for a tab without an agent", () => {
-  const view = tabView(tab("t1", 3, { name: "refactor  auth‮\n" + "x".repeat(60) }));
+test("tabView caps the name and shows no glyph for a tab without an agent", () => {
+  const view = tabView(tab("t1", 3, { name: "refactor  auth‮\n" + "x".repeat(60), named: true }));
   assert.equal(view.glyph, null);
-  assert.equal(view.label, "REFACTOR AUTH " + "X".repeat(26));
-  assert.equal(Array.from(view.label).length, 40);
-  assert.equal(tabView(tab("t2", 3, { name: " ​ " })).label, "3");
+  assert.equal(view.tooltip, "REFACTOR AUTH " + "X".repeat(26));
+  assert.equal(Array.from(view.tooltip).length, 40);
+  assert.equal(view.ariaLabel, "3, refactor auth " + "x".repeat(26));
+  assert.equal(tabView(tab("t2", 3, { name: " ​ " })).ariaLabel, "3");
 });
 
-test("a tab named with only invisible marks shows its number", () => {
-  for (const blank of ["\u034F", "\u2800", "\u{E0100}"]) assert.equal(tabView(tab("t2", 4, { name: blank })).label, "4");
+test("a tab named with only invisible marks is labelled by its number and has no tooltip", () => {
+  for (const blank of ["\u034F", "\u2800", "\u{E0100}"]) {
+    const view = tabView(tab("t2", 4, { name: blank, named: true }));
+    assert.equal(view.ariaLabel, "4");
+    assert.equal(view.tooltip, null);
+  }
 });
 
-test("a blocked tab is amber and its top line is amber when active", () => {
+test("a blocked tab is amber and its bottom line is amber when active", () => {
   const inactive = tabView(tab("t1", 1, { status: "blocked" }));
   assert.equal(inactive.textTone, "amber");
   assert.equal(inactive.fill, null);
@@ -43,13 +48,16 @@ test("a blocked tab is amber and its top line is amber when active", () => {
   mock.spaces = [space([tab("t1", 1, { status: "blocked" })])];
   return mount(TABS).then(({ render }) => {
     render();
-    assert.equal(byId("tab:t1").calls.text_color[0], AMBER, "no amber label");
+    assert.equal(byId("tab:t1").calls.text_color[0], AMBER, "no amber text");
   });
 });
 
-const topLine = (id) => byId(id).kids.find((k) => k.calls.absolute && k.calls.h?.[0] === 2);
+const lineOf = (id) => byId(id).kids.find((k) => k.calls.absolute && k.calls.h?.[0] === 2);
+const markerBoxes = () => mock.svgBoxes.filter((b) => /\/glyph\/marker\d+\.svg$/.test(b.path));
+const markerCell = (id) => byId(id).kids.find((k) => k.w === 16 && k.h === 16);
+const tabsOf = (n) => Array.from({ length: n }, (_, i) => tab(`t${i + 1}`, i + 1, i === 0 ? { active: true } : {}));
 
-test("the active tab draws a 2 px top line in accent, amber when blocked; inactive tabs draw none", async () => {
+test("the active tab draws a 2 px full-width line at its bottom in accent, amber when blocked; no tab draws a top line", async () => {
   mock.spaces = [space([
     tab("cur", 1, { active: true }),
     tab("idle", 2),
@@ -57,14 +65,17 @@ test("the active tab draws a 2 px top line in accent, amber when blocked; inacti
   ])];
   const { render } = await mount(TABS);
   render();
-  assert.equal(topLine("tab:cur").calls.bg[0], THEME.accent);
-  assert.equal(topLine("tab:idle"), undefined);
-  assert.equal(topLine("tab:amber"), undefined);
+  const line = lineOf("tab:cur");
+  assert.deepEqual([line.calls.bottom[0], line.calls.left[0], line.calls.right[0]], [0, 0, 0]);
+  assert.equal(line.calls.top, undefined);
+  assert.equal(line.calls.bg[0], THEME.accent);
+  assert.equal(lineOf("tab:idle"), undefined);
+  assert.equal(lineOf("tab:amber"), undefined);
 
   mock.spaces = [space([tab("cur", 1, { active: true, status: "blocked" }), tab("idle", 2)])];
   render();
-  assert.equal(topLine("tab:cur").calls.bg[0], AMBER);
-  assert.equal(topLine("tab:idle"), undefined);
+  assert.equal(lineOf("tab:cur").calls.bg[0], AMBER);
+  assert.equal(lineOf("tab:idle"), undefined);
 });
 
 test("a blocked tab's own text colour is amber, active or not", async () => {
@@ -100,13 +111,89 @@ test("no active space renders only the + button", async () => {
   assert.deepEqual(Object.keys(mock.clicks), ["tabs:new"]);
 });
 
-test("a tab label includes its status word and the space name is a separate element", async () => {
-  mock.spaces = [space([tab("t1", 1, { name: "build", status: "working" })])];
+test("a tab's accessible label keeps its name and status word", async () => {
+  mock.spaces = [space([tab("t1", 1, { name: "build", named: true, status: "working" }), tab("t2", 2)])];
   const { render } = await mount(TABS);
   render();
-  assert.equal(mock.labels["tab:t1"], "BUILD, working");
-  assert.ok(mock.texts.includes("BUILD"));
+  assert.equal(mock.labels["tab:t1"], "1, build, working");
+  assert.equal(mock.labels["tab:t2"], "2");
+  assert.equal(tabView(tab("t3", 3, { status: "working" })).ariaLabel, "3, working");
+  assert.equal(tabView(tab("t4", 4, { name: "Build", named: true, status: "working" })).ariaLabel, "4, Build, working");
+  assert.equal(tabView({ ...tab("t5", 0, { name: "Build", named: true }) }).ariaLabel, "Build");
+  assert.equal(tabView(tab("t6", 17, { name: "Build", named: true })).ariaLabel, "17, Build");
   assert.ok(mock.texts.includes("ALPHA"));
+});
+
+test("a named tab shows its name as a tooltip; an unnamed tab has none", async () => {
+  mock.spaces = [space([tab("t1", 1, { name: "build", named: true }), tab("t2", 2)])];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(mock.tooltips["tab:t1"], "BUILD");
+  assert.equal("tab:t2" in mock.tooltips, false);
+});
+
+test("each tab draws the Marker of its position and no name", async () => {
+  mock.spaces = [space([tab("t1", 1, { name: "build", named: true }), tab("t2", 2), tab("t3", 3)])];
+  const { render } = await mount(TABS);
+  render();
+  assert.deepEqual(markerBoxes().map((b) => b.path), [1, 2, 3].map((n) => `mods/cogitator-tabs/icons/glyph/marker${n}.svg`));
+  assert.equal(mock.texts.includes("BUILD"), false);
+  assert.equal(mock.texts.includes("2"), false);
+});
+
+test("a tab with an agent draws its Marker then its status glyph; a shell-only tab draws only the Marker", async () => {
+  mock.spaces = [space([tab("t1", 1, { status: "done" }), tab("t2", 2)])];
+  const { render } = await mount(TABS);
+  render();
+  const paths = (id) => {
+    const walk = (m) => [m.path, ...m.kids.flatMap(walk)].filter(Boolean);
+    return walk(byId(id));
+  };
+  const withAgent = paths("tab:t1").filter((p) => /marker|status-/.test(p));
+  assert.deepEqual(withAgent, ["mods/cogitator-tabs/icons/glyph/marker1.svg", "mods/cogitator-tabs/icons/ui/status-done.svg"]);
+  assert.deepEqual(paths("tab:t2").filter((p) => /marker|status-/.test(p)), ["mods/cogitator-tabs/icons/glyph/marker2.svg"]);
+});
+
+test("a 17th tab shows 17 as text in the Marker cell", async () => {
+  mock.spaces = [space(tabsOf(17))];
+  const { render } = await mount(TABS);
+  render();
+  assert.equal(markerBoxes().length, 16);
+  const cell = markerCell("tab:t17");
+  assert.ok(cell, "no 16 px Marker cell");
+  assert.equal(cell.kids.some((k) => k.path), false);
+  assert.ok(mock.texts.includes("17"));
+  assert.equal(cell.kids.find((k) => k.calls.text_size).calls.text_size[0], 11);
+});
+
+test("a 3-digit text numeral is clipped to its Marker cell", async () => {
+  mock.spaces = [space(tabsOf(100))];
+  const { render } = await mount(TABS);
+  render();
+  assert.ok(markerCell("tab:t100").calls.overflow_hidden, "marker cell does not clip");
+});
+
+test("a tab with no valid position draws an empty Marker cell", async () => {
+  mock.spaces = [space([tab("t1", 0), tab("t2", undefined)])];
+  const { render } = await mount(TABS);
+  render();
+  for (const id of ["tab:t1", "tab:t2"]) {
+    const cell = markerCell(id);
+    assert.ok(cell, "no 16 px Marker cell");
+    assert.deepEqual(cell.kids, []);
+  }
+  assert.equal(markerBoxes().length, 0);
+});
+
+test("a tab's Marker sets no colour of its own and inherits the tab's text tone", async () => {
+  mock.spaces = [space([tab("t1", 1, { active: true }), tab("t2", 2), tab("t17", 17)])];
+  const { render } = await mount(TABS);
+  render();
+  for (const box of markerBoxes()) assert.equal(box.calls.text_color, undefined);
+  const textCell = markerCell("tab:t17");
+  assert.equal(textCell.kids.every((k) => k.calls.text_color === undefined), true);
+  assert.equal(byId("tab:t1").calls.text_color[0], "#c8f7c4");
+  assert.equal(byId("tab:t2").calls.text_color[0], THEME.muted);
 });
 
 test("the space name on the right is cleaned like a tab name", async () => {
@@ -117,8 +204,8 @@ test("the space name on the right is cleaned like a tab name", async () => {
 });
 
 test("a tab name and a space name keep their leading brackets", async () => {
-  assert.equal(tabView(tab("t1", 1, { name: "[wip] api" })).label, "[WIP] API");
-  assert.equal(tabView(tab("t2", 4, { name: "ㅤㅤ" })).label, "4");
+  assert.equal(tabView(tab("t1", 1, { name: "[wip] api", named: true })).tooltip, "[WIP] API");
+  assert.equal(tabView(tab("t2", 4, { name: "ㅤㅤ" })).ariaLabel, "4");
   mock.spaces = [space([tab("t1", 1)], { name: "[wip] api" })];
   const { render } = await mount(TABS);
   render();
@@ -138,8 +225,8 @@ test("only an inactive, unblocked tab turns its text to the foreground color on 
   assert.equal(mock.hovers["tab:current"], undefined);
 });
 
-test("a tab label stays within 40 characters after upper-casing", () => {
-  assert.equal(Array.from(tabView(tab("t1", 1, { name: "ﬃ".repeat(40) })).label).length <= 40, true);
+test("a tab name stays within 40 characters after upper-casing", () => {
+  assert.equal(Array.from(tabView(tab("t1", 1, { name: "ﬃ".repeat(40), named: true })).tooltip).length <= 40, true);
 });
 
 test("tabs are tab roles with a position and a selected state inside a tab list", async () => {
@@ -170,13 +257,13 @@ test("the tab chamfer is drawn in the bar's chrome color", async () => {
   assert.equal(mock.svgBoxes.find((b) => b.path.endsWith("chamfer.svg")).calls.text_color[0], THEME.chrome);
 });
 
-test("the tab row scrolls sideways, tracks a scroll handle and caps each label at 170 px", async () => {
+test("the tab row scrolls sideways and tracks a scroll handle; no tab caps a name width", async () => {
   mock.spaces = [space([tab("t1", 1), tab("t2", 2, { active: true })])];
   const { view, render } = await mount(TABS);
   render();
   assert.deepEqual(mock.scrollX, ["tab-scroll"]);
   assert.equal(mock.tracked["tab-scroll"], view.scroll);
-  assert.deepEqual(mock.maxWidths, [170, 170]);
+  assert.deepEqual(mock.maxWidths, []);
 });
 
 test("the active tab is scrolled into view when it changes, not on every render", async () => {
@@ -206,14 +293,14 @@ test("a space with no active tab scrolls nothing", async () => {
   assert.deepEqual(mock.scrollTo, []);
 });
 
-test("an active blocked tab keeps amber text and an amber top line", () => {
+test("an active blocked tab keeps amber text and an amber line", () => {
   const view = tabView(tab("t1", 1, { status: "blocked", active: true }));
   assert.equal(view.textTone, "amber");
   assert.equal(view.lineTone, "amber");
   assert.equal(tabView(tab("t2", 2, { active: true })).textTone, "bright");
 });
 
-test("a tab puts 9 px between its name and glyph; the bar has a 1 px bottom border and 8 px left padding", async () => {
+test("a tab puts 9 px between its Marker and glyph; the bar has a 1 px bottom border and 8 px left padding", async () => {
   mock.spaces = [space([tab("t1", 1, { status: "done" })])];
   const { render } = await mount(TABS);
   render();

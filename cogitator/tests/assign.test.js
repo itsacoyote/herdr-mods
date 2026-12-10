@@ -2,12 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROSTER, machineOf, parseSaved, assignIcons, pruneIcons } from "../mods/cogitator-side/assign.js";
 
-const empty = () => ({ worlds: {}, units: {} });
+const empty = () => ({ worlds: {} });
 const space = (id, machine = null) => ({ id, name: id, machine, active: false, status: null });
-const entry = (sp, ...addresses) => ({ space: space(sp), agents: addresses.map((address) => ({ address })) });
-const live = ({ spaces = [], terminals = [], agents = [] } = {}) => ({ spaces: new Set(spaces), terminals: new Set(terminals), agents: new Set(agents) });
+const entry = (sp) => ({ space: space(sp) });
+const live = ({ spaces = [] } = {}) => ({ spaces: new Set(spaces) });
 const ready = (...names) => names.map((name) => ({ name, layout: "ready" }));
-const unitsOf = (saved, ...addresses) => addresses.map((a) => saved.units[a]?.unit);
+
+test("the world roster is the 16 Class icons in the approved order", () => {
+  assert.deepEqual(ROSTER.worlds, [
+    "forgeworld", "sororitas", "hiveworld", "warworld", "deathworld", "feral", "civilised", "hubfortress",
+    "feudal", "cardinal", "research", "admechknight", "shrine", "imperialknight", "necrontombworld", "hellforge",
+  ]);
+  assert.equal(Object.hasOwn(ROSTER, "units"), false);
+});
 
 test("a new space takes the first world no saved space uses", () => {
   const first = assignIcons(empty(), [entry("s1")]);
@@ -16,58 +23,57 @@ test("a new space takes the first world no saved space uses", () => {
   const second = assignIcons(first.saved, [entry("s1"), entry("s2")]);
   assert.equal(second.saved.worlds.s1, 0);
   assert.equal(second.saved.worlds.s2, 1);
-  assert.equal(ROSTER.worlds.length, 8);
-  assert.equal(ROSTER.units.length, 8);
 });
 
-test("three agents in one space get three different units", () => {
-  const { saved } = assignIcons(empty(), [entry("s1", "a", "b", "c")]);
-  assert.deepEqual(unitsOf(saved, "a", "b", "c"), [0, 1, 2]);
-  assert.equal(saved.units.a.space, "s1");
-});
-
-test("closing a space keeps every other space's world and every remaining agent's unit", () => {
-  const start = assignIcons(empty(), [entry("s1", "a", "b"), entry("s2", "c", "d"), entry("s3", "e")]).saved;
-  const after = assignIcons(start, [entry("s1", "a", "b"), entry("s3", "e")]);
+test("closing a space keeps every other space's world", () => {
+  const start = assignIcons(empty(), [entry("s1"), entry("s2"), entry("s3")]).saved;
+  const after = assignIcons(start, [entry("s1"), entry("s3")]);
   assert.equal(after.changed, false);
   assert.deepEqual(after.saved, start);
-  const grown = assignIcons(start, [entry("s1", "a", "b", "f"), entry("s3", "e")]).saved;
-  assert.deepEqual(unitsOf(grown, "a", "b", "e"), unitsOf(start, "a", "b", "e"));
-  assert.equal(grown.worlds.s1, start.worlds.s1);
-  assert.equal(grown.worlds.s3, start.worlds.s3);
 });
 
-test("an agent missing from agents() for a pass keeps its unit and a newcomer in the same space gets a different one", () => {
-  const start = assignIcons(empty(), [entry("s1", "a", "b")]).saved;
-  const gone = assignIcons(start, [entry("s1", "b", "n")]).saved;
-  assert.equal(gone.units.a.unit, 0);
-  assert.equal(gone.units.n.unit, 2);
-  const back = assignIcons(gone, [entry("s1", "a", "b", "n")]);
-  assert.equal(back.changed, false);
-  assert.equal(back.saved.units.a.unit, 0);
-});
-
-test("the ninth space and the ninth agent in a space wrap to the start of the roster", () => {
-  const spaces = Array.from({ length: 9 }, (_, i) => entry(`s${i}`));
+test("the 17th space wraps to the least-used world", () => {
+  const spaces = Array.from({ length: 17 }, (_, i) => entry(`s${i}`));
   const worlds = assignIcons(empty(), spaces).saved.worlds;
-  assert.deepEqual(Object.values(worlds), [0, 1, 2, 3, 4, 5, 6, 7, 0]);
-  const addresses = Array.from({ length: 9 }, (_, i) => `a${i}`);
-  const saved = assignIcons(empty(), [entry("s1", ...addresses)]).saved;
-  assert.deepEqual(unitsOf(saved, ...addresses), [0, 1, 2, 3, 4, 5, 6, 7, 0]);
+  assert.deepEqual(Object.values(worlds), [...Array.from({ length: 16 }, (_, i) => i), 0]);
+});
+
+test("assigned and pruned values carry no units key", () => {
+  const assigned = assignIcons(empty(), [entry("s1")]);
+  assert.deepEqual(Object.keys(assigned.saved), ["worlds"]);
+  const l = live({ spaces: ["s1"] });
+  const prev = pruneIcons(assigned.saved, l, null, ready(null)).next;
+  const pruned = pruneIcons(assigned.saved, l, prev, ready(null));
+  assert.deepEqual(Object.keys(pruned.saved), ["worlds"]);
 });
 
 test("unparseable or wrongly shaped saved data is ignored", () => {
   const bad = [
-    "", "not json", "null", "[]", "3", '"x"', "{}", '{"worlds":{}}', '{"units":{}}',
-    '{"worlds":[],"units":{}}', '{"worlds":{"s1":"0"},"units":{}}', '{"worlds":{"s1":8},"units":{}}',
-    '{"worlds":{"s1":-1},"units":{}}', '{"worlds":{"s1":1.5},"units":{}}',
-    '{"worlds":{},"units":{"a":3}}', '{"worlds":{},"units":{"a":{"space":"s1"}}}',
-    '{"worlds":{},"units":{"a":{"space":1,"unit":0}}}', '{"worlds":{},"units":{"a":{"space":"s1","unit":9}}}',
+    "", "not json", "null", "[]", "3", '"x"', "{}", '{"units":{}}',
+    '{"worlds":[]}', '{"worlds":{"s1":"0"}}', '{"worlds":{"s1":16}}',
+    '{"worlds":{"s1":-1}}', '{"worlds":{"s1":1.5}}',
   ];
   for (const text of bad) assert.deepEqual(parseSaved(text), empty(), text);
   for (const notText of [undefined, null, 5, {}]) assert.deepEqual(parseSaved(notText), empty());
-  const good = { worlds: { s1: 3 }, units: { a: { space: "s1", unit: 7 } } };
-  assert.deepEqual(parseSaved(JSON.stringify(good)), good);
+  assert.deepEqual(parseSaved(JSON.stringify({ worlds: { s1: 15 } })), { worlds: { s1: 15 } });
+});
+
+test("a value without units loads", () => {
+  assert.deepEqual(parseSaved('{"worlds":{"s1":3}}'), { worlds: { s1: 3 } });
+});
+
+test("old stored data with a units block still loads its world assignments", () => {
+  const old = { worlds: { s1: 3, s2: 5 }, units: { a: { space: "s1", unit: 7 } } };
+  const parsed = parseSaved(JSON.stringify(old));
+  assert.deepEqual(parsed, { worlds: { s1: 3, s2: 5 } });
+  const next = assignIcons(parsed, [entry("s1"), entry("s2")]);
+  assert.equal(Object.hasOwn(next.saved, "units"), false);
+});
+
+test("a malformed units block does not blank the world assignments", () => {
+  for (const units of [3, "x", [], null, { a: 3 }, { a: { space: 1, unit: 99 } }]) {
+    assert.deepEqual(parseSaved(JSON.stringify({ worlds: { s1: 2 }, units })), { worlds: { s1: 2 } });
+  }
 });
 
 test("machineOf reads the machine prefix of an id", () => {
@@ -75,22 +81,19 @@ test("machineOf reads the machine prefix of an id", () => {
   assert.equal(machineOf("vps/t7"), "vps");
 });
 
-const saved2 = () => ({
-  worlds: { s1: 0, s2: 1 },
-  units: { a: { space: "s1", unit: 0 }, b: { space: "s2", unit: 0 } },
-});
+const saved2 = () => ({ worlds: { s1: 0, s2: 1 } });
 
-test("pruning drops entries for gone spaces and terminals after two agreeing passes", () => {
-  const l = live({ spaces: ["s1"], terminals: ["a"], agents: ["a"] });
+test("pruning drops entries for gone spaces after two agreeing passes", () => {
+  const l = live({ spaces: ["s1"] });
   const first = pruneIcons(saved2(), l, null, ready(null));
   assert.equal(first.changed, false);
   const second = pruneIcons(saved2(), l, first.next, ready(null));
   assert.equal(second.changed, true);
-  assert.deepEqual(second.saved, { worlds: { s1: 0 }, units: { a: { space: "s1", unit: 0 } } });
+  assert.deepEqual(second.saved, { worlds: { s1: 0 } });
 });
 
 test("pruning does nothing on an empty live list or on a first pass", () => {
-  const l = live({ spaces: ["s1"], terminals: ["a"] });
+  const l = live({ spaces: ["s1"] });
   assert.equal(pruneIcons(saved2(), l, null, ready(null)).changed, false);
   const e = live();
   const prev = pruneIcons(saved2(), e, null, ready(null)).next;
@@ -102,8 +105,8 @@ test("pruning does nothing on an empty live list or on a first pass", () => {
 });
 
 test("a second pass only prunes entries that were also missing in the first", () => {
-  const first = live({ spaces: ["s1", "s2"], terminals: ["a", "b"] });
-  const second = live({ spaces: ["s1"], terminals: ["a"] });
+  const first = live({ spaces: ["s1", "s2"] });
+  const second = live({ spaces: ["s1"] });
   const p1 = pruneIcons(saved2(), first, null, ready(null));
   const p2 = pruneIcons(saved2(), second, p1.next, ready(null));
   assert.equal(p2.changed, false);
@@ -112,7 +115,7 @@ test("a second pass only prunes entries that were also missing in the first", ()
 });
 
 test("pruning keeps entries of a machine that is loading, unavailable or not listed", () => {
-  const l = live({ spaces: ["s1"], terminals: ["a"] });
+  const l = live({ spaces: ["s1"] });
   for (const machines of [[{ name: null, layout: "loading" }], [{ name: null, layout: "unavailable" }], [], ready("vps")]) {
     const prev = pruneIcons(saved2(), l, null, ready(null)).next;
     const r = pruneIcons(saved2(), l, prev, machines);
@@ -123,19 +126,9 @@ test("pruning keeps entries of a machine that is loading, unavailable or not lis
   assert.equal(pruneIcons(saved2(), l, prevLoading, ready(null)).changed, false);
 });
 
-test("a ready machine with no listed terminals keeps its units while another machine has terminals", () => {
-  const saved = { worlds: {}, units: { "vps/x": { space: "vps/s1", unit: 0 }, a: { space: "s1", unit: 0 } } };
-  const l = live({ terminals: ["a"] });
-  const machines = ready(null, "vps");
-  const prev = pruneIcons(saved, l, null, machines).next;
-  const r = pruneIcons(saved, l, prev, machines);
-  assert.deepEqual(r.saved.units["vps/x"], { space: "vps/s1", unit: 0 });
-  assert.equal(r.changed, false);
-});
-
-test("a machine/ prefixed address is pruned only when that machine is listed and ready", () => {
-  const saved = { worlds: { "vps/s1": 2 }, units: { "vps/x": { space: "vps/s1", unit: 1 } } };
-  const l = live({ spaces: ["vps/s2"], terminals: ["vps/t9"] });
+test("a machine/ prefixed space is pruned only when that machine is listed and ready", () => {
+  const saved = { worlds: { "vps/s1": 2 } };
+  const l = live({ spaces: ["vps/s2"] });
   const run = (machines) => {
     const prev = pruneIcons(saved, l, null, machines).next;
     return pruneIcons(saved, l, prev, machines);
@@ -147,48 +140,28 @@ test("a machine/ prefixed address is pruned only when that machine is listed and
   assert.deepEqual(r.saved, empty());
 });
 
-test("an address in agents() but not yet in terminals() is kept", () => {
-  const saved = { worlds: { s1: 0 }, units: { a: { space: "s1", unit: 0 }, n: { space: "s1", unit: 1 } } };
-  const l = live({ spaces: ["s1"], terminals: ["a"], agents: ["a", "n"] });
-  const prev = pruneIcons(saved, l, null, ready(null)).next;
-  const r = pruneIcons(saved, l, prev, ready(null));
+test("a ready machine with no live spaces keeps its worlds while another machine has spaces", () => {
+  const saved = { worlds: { "vps/s1": 0, s2: 1 } };
+  const l = live({ spaces: ["s2"] });
+  const prev = pruneIcons(saved, l, null, ready(null, "vps")).next;
+  const r = pruneIcons(saved, live({ spaces: ["s2"] }), prev, ready(null, "vps"));
   assert.equal(r.changed, false);
-  assert.ok(r.saved.units.n);
+  assert.equal(r.saved.worlds["vps/s1"], 0);
 });
 
-test("an agents()-only address does not count as that machine's terminals being loaded", () => {
-  const saved = { worlds: {}, units: { "vps/x": { space: "vps/s1", unit: 0 } } };
-  const l = live({ agents: ["vps/y"], terminals: [] });
-  const prev = pruneIcons(saved, l, null, ready("vps")).next;
-  const r = pruneIcons(saved, l, prev, ready("vps"));
-  assert.equal(r.changed, false);
-  assert.ok(r.saved.units["vps/x"]);
-});
-
-test("seven stale entries and one open space still give a new space an unused world", () => {
-  const worlds = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`old${i}`, i]));
-  const { saved } = assignIcons({ worlds, units: {} }, [entry("open")]);
-  assert.equal(saved.worlds.open, 7);
+test("sixteen stale entries and one open space still give a new space an unused world", () => {
+  const worlds = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`old${i}`, i]));
+  const { saved } = assignIcons({ worlds }, [entry("open")]);
+  assert.equal(saved.worlds.open, 15);
   const more = assignIcons(saved, [entry("open"), entry("next")]).saved;
   assert.equal(more.worlds.next, 0);
 });
 
-test("an agent kept into another space gets a free unit there", () => {
-  const start = {
-    worlds: { s1: 0, s2: 1 },
-    units: { a: { space: "s1", unit: 0 }, b: { space: "s2", unit: 0 }, c: { space: "s2", unit: 1 } },
-  };
-  const r = assignIcons(start, [entry("s1"), entry("s2", "a", "b", "c")]);
-  assert.deepEqual(r.saved.units.a, { space: "s2", unit: 2 });
-  assert.deepEqual(r.saved.units.b, { space: "s2", unit: 0 });
-  assert.equal(r.changed, true);
-});
-
 test("changed is false when assignment and pruning change nothing", () => {
-  const tree = [entry("s1", "a", "b")];
+  const tree = [entry("s1")];
   const { saved } = assignIcons(empty(), tree);
   assert.equal(assignIcons(saved, tree).changed, false);
-  const l = live({ spaces: ["s1"], terminals: ["a", "b"], agents: ["a", "b"] });
+  const l = live({ spaces: ["s1"] });
   const prev = pruneIcons(saved, l, null, ready(null)).next;
   const r = pruneIcons(saved, l, prev, ready(null));
   assert.equal(r.changed, false);
@@ -198,28 +171,13 @@ test("changed is false when assignment and pruning change nothing", () => {
 
 test("assignIcons does not modify the saved value it is given", () => {
   const start = empty();
-  assignIcons(start, [entry("s1", "a")]);
+  assignIcons(start, [entry("s1")]);
   assert.deepEqual(start, empty());
 });
 
-test("a newcomer avoids units held by live agents in its space even when every unit has a saved use", () => {
-  const units = { t1: 0, t2: 1, t3: 2, t4: 3, t5: 4, t6: 5, t7: 6, t8: 7, t9: 0 };
-  const saved = { worlds: { s1: 0 }, units: Object.fromEntries(Object.entries(units).map(([a, unit]) => [a, { space: "s1", unit }])) };
-  const { saved: out } = assignIcons(saved, [entry("s1", "t9", "t2", "new")]);
-  assert.equal(out.units.new.unit, 2);
-});
-
-test("a ready machine with no live spaces keeps its worlds while another machine has spaces", () => {
-  const saved = { worlds: { "vps/s1": 0, s2: 1 }, units: {} };
-  const l = live({ spaces: ["s2"], terminals: ["t1"] });
-  const prev = pruneIcons(saved, l, null, ready(null, "vps")).next;
-  const r = pruneIcons(saved, live({ spaces: ["s2"], terminals: ["t1"] }), prev, ready(null, "vps"));
-  assert.equal(r.changed, false);
-  assert.equal(r.saved.worlds["vps/s1"], 0);
-});
-
 test("a new space skips worlds held by other live spaces even when saved offline spaces fill the rest", () => {
-  const saved = { worlds: { s1: 0, "vps/o1": 1, "vps/o2": 2, "vps/o3": 3, "vps/o4": 4, "vps/o5": 5, "vps/o6": 6, "vps/o7": 7 }, units: {} };
+  const offline = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`vps/o${i}`, i + 1]));
+  const saved = { worlds: { s1: 0, ...offline } };
   const { saved: out } = assignIcons(saved, [entry("s1"), entry("s2")]);
   assert.equal(out.worlds.s1, 0);
   assert.notEqual(out.worlds.s2, 0);

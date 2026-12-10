@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STATUS, TONES, BLINK_RAIL, amber, blink, statusOf, tone } from "../mods/cogitator-side/status.js";
 import { cleanName, shout } from "../mods/cogitator-side/text.js";
-import { agentName, agentOrder, alerts, cleanTitle, counts, isNarrow, pad2, sidebarTree } from "../mods/cogitator-side/model.js";
+import { agentName, agentOrder, alerts, cleanTitle, counts, homeIcon, isNarrow, pad2, sidebarTree, tabRef } from "../mods/cogitator-side/model.js";
 
 const theme = { foreground: "#9fe8a0", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" };
 
@@ -85,13 +85,13 @@ test("sidebarTree keeps spaces() order and puts each agent under its space with 
     {
       space: { id: "s2", name: "beta", machine: null, active: true, status: "working" },
       agents: [
-        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy" },
-        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy" },
+        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null },
+        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null },
       ],
     },
     {
       space: { id: "s1", name: "alpha", machine: null, active: false, status: "idle" },
-      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2" }],
+      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2", tabNamed: false, numeral: null, position: null }],
     },
   ]);
   assert.deepEqual(sidebarTree([], agents), []);
@@ -117,6 +117,12 @@ test("agentOrder lists every agent in sidebar order", () => {
   assert.deepEqual(agentOrder(tree), ["y", "x", "z"]);
 });
 
+test("an agent's numeral follows its tab's index over the agent's own tab_index", () => {
+  const [node] = sidebarTree([space({ tabs: [tab({ id: "t1", index: 2 })] })], [agent({ tab: "t1", tab_index: 1 })]);
+  assert.deepEqual(node.agents[0].numeral, { file: "marker2" });
+  assert.equal(node.agents[0].position, 2);
+});
+
 test("counts and alerts report working and blocked agents with their space and tab", () => {
   const tree = sidebarTree(
     [space({ tabs: [tab({ id: "t1", name: "main-tab", named: true }), tab({ id: "t2", name: "2" })] })],
@@ -129,8 +135,8 @@ test("counts and alerts report working and blocked agents with their space and t
   );
   assert.deepEqual(counts(tree), { working: 1, orders: 2 });
   assert.deepEqual(alerts(tree), [
-    { name: "needs you", space: "alpha", tab: "2" },
-    { name: "main-tab", space: "alpha", tab: "main-tab" },
+    { name: "needs you", space: "alpha", tab: "2", named: false, position: null },
+    { name: "main-tab", space: "alpha", tab: "main-tab", named: true, position: null },
   ]);
   assert.deepEqual(counts([]), { working: 0, orders: 0 });
   assert.deepEqual(alerts([]), []);
@@ -226,4 +232,103 @@ test("blink swaps ▌ and a space every 530 ms in JetBrains Mono", () => {
   blink(box.proxy, cursor.proxy);
   assert.equal(box.calls.font_family[0], "JetBrains Mono");
   assert.deepEqual(cursor.calls.frames, [["▌", " "], 530]);
+});
+
+const pane = (over = {}) => ({ pane: "p1", terminal: "term1", tab: "t1", cwd: "/Users/me", ...over });
+const HOME = "/Users/me";
+
+test("a local space whose first terminal is at home shows Holy Terra", () => {
+  assert.equal(homeIcon(space(), [pane()], HOME), "holyterra");
+  assert.equal(homeIcon(space(), [pane({ cwd: "/Users/me/" })], HOME), "holyterra");
+  assert.equal(homeIcon(space(), [pane({ cwd: "/" })], "/"), "holyterra");
+});
+
+test("a local space whose first terminal is at home/github shows Sacred Mars, with or without a trailing slash", () => {
+  assert.equal(homeIcon(space(), [pane({ cwd: "/Users/me/github" })], HOME), "sacredmars");
+  assert.equal(homeIcon(space(), [pane({ cwd: "/Users/me/github/" })], HOME), "sacredmars");
+  assert.equal(homeIcon(space(), [pane({ cwd: "/Users/me/github" })], "/Users/me/"), "sacredmars");
+  assert.equal(homeIcon(space(), [pane({ cwd: "/github" })], "/"), "sacredmars");
+  assert.equal(homeIcon(space(), [pane({ cwd: "//github" })], "/"), null);
+});
+
+test("a subfolder of home/github, a remote space, a null cwd and a mod pane show no home icon", () => {
+  assert.equal(homeIcon(space(), [pane({ cwd: "/Users/me/github/foo" })], HOME), null);
+  assert.equal(homeIcon(space(), [pane({ cwd: "/Users/me/githubx" })], HOME), null);
+  assert.equal(homeIcon(space(), [pane({ cwd: "/Users/me/other" })], HOME), null);
+  assert.equal(homeIcon(space({ machine: "box" }), [pane()], HOME), null);
+  assert.equal(homeIcon(space(), [pane({ cwd: null })], HOME), null);
+  assert.equal(homeIcon(space(), [pane({ cwd: "" })], HOME), null);
+  assert.equal(homeIcon(space(), [pane({ terminal: null, mod: "pane" })], HOME), null);
+  assert.equal(homeIcon(space(), [], HOME), null);
+  assert.equal(homeIcon(space(), [pane()], ""), null);
+  assert.equal(homeIcon(space(), [pane()], null), null);
+});
+
+test("the live folder comes from the lowest-index tab's first terminal pane", () => {
+  const s = space({ tabs: [tab({ id: "t2", index: 2 }), tab({ id: "t1", index: 1 })] });
+  const panes = [
+    pane({ pane: "p3", tab: "t2", cwd: "/Users/me" }),
+    pane({ pane: "p1", tab: "t1", terminal: null, mod: "pane", cwd: null }),
+    pane({ pane: "p2", tab: "t1", cwd: "/Users/me/github" }),
+    pane({ pane: "p4", tab: "t1", cwd: "/Users/me" }),
+    pane({ pane: "p5", tab: "other", cwd: "/Users/me" }),
+  ];
+  assert.equal(homeIcon(s, panes, HOME), "sacredmars");
+  assert.equal(homeIcon(s, panes.filter((p) => p.tab !== "t1"), HOME), null);
+});
+
+test("an agent's numeral follows its tab's index and changes when the tab moves", () => {
+  const agents = [agent({ tab: "t2" })];
+  const before = sidebarTree([space({ tabs: [tab({ id: "t1", index: 1 }), tab({ id: "t2", index: 2 })] })], agents);
+  assert.deepEqual(before[0].agents[0].numeral, { file: "marker2" });
+  const after = sidebarTree([space({ tabs: [tab({ id: "t2", index: 1 }), tab({ id: "t1", index: 2 })] })], agents);
+  assert.deepEqual(after[0].agents[0].numeral, { file: "marker1" });
+  const far = sidebarTree([space({ tabs: [tab({ id: "t2", index: 20 })] })], agents);
+  assert.deepEqual(far[0].agents[0].numeral, { text: "20" });
+});
+
+test("an agent's position is its tab index, or null when unknown", () => {
+  const pos = (spaces, over) => sidebarTree(spaces, [agent({ tab: "t1", ...over })])[0].agents[0].position;
+  assert.equal(pos([space({ tabs: [tab({ id: "t1", index: 17 })] })], {}), 17);
+  assert.equal(pos([space({ tabs: [] })], { tab_index: 4 }), 4);
+  assert.equal(pos([space({ tabs: [] })], { tab_index: 0 }), null);
+  assert.equal(pos([space({ tabs: [] })], {}), null);
+});
+
+test("two agents in one tab share its numeral", () => {
+  const tree = sidebarTree([space({ tabs: [tab({ id: "t1", index: 3 })] })], [agent({ address: "a" }), agent({ address: "b" })]);
+  assert.deepEqual(tree[0].agents.map((a) => a.numeral), [{ file: "marker3" }, { file: "marker3" }]);
+});
+
+test("an agent with no known tab and no valid tab_index has no numeral", () => {
+  const lone = (over) => sidebarTree([space({ tabs: [] })], [agent({ tab: "gone", ...over })])[0].agents[0].numeral;
+  assert.equal(lone({}), null);
+  assert.equal(lone({ tab_index: 0 }), null);
+  assert.equal(lone({ tab_index: "2" }), null);
+  assert.deepEqual(lone({ tab_index: 4 }), { file: "marker4" });
+});
+
+test("tabRef keeps the name and the position for a named tab", () => {
+  assert.deepEqual(tabRef(2, "build"), { position: 2, name: "build" });
+  assert.deepEqual(tabRef(null, "build"), { position: null, name: "build" });
+});
+
+test("tabRef follows TabInfo.named when Herdr reports it", () => {
+  assert.deepEqual(tabRef(2, "2", true), { position: 2, name: "2" });
+  assert.deepEqual(tabRef(2, "build", false), { position: 2, name: null });
+});
+
+test("tabRef drops a name that only repeats the position", () => {
+  assert.deepEqual(tabRef(2, "2"), { position: 2, name: null });
+  assert.deepEqual(tabRef(2, ""), { position: 2, name: null });
+  assert.deepEqual(tabRef(null, ""), { position: null, name: null });
+});
+
+test("alert entries carry their tab's position", () => {
+  const tree = sidebarTree(
+    [space({ tabs: [tab({ id: "t1", index: 2, name: "build", named: true })] })],
+    [agent({ status: "blocked", tab: "t1", title: "x" })],
+  );
+  assert.equal(alerts(tree)[0].position, 2);
+  assert.equal(alerts(tree)[0].tab, "build");
 });
