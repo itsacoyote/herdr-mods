@@ -7,7 +7,7 @@ const NAME_CUT = 20;
 
 export const labelOf = (name) => shout(cleanName(name, NAME_MAX), NAME_MAX);
 
-// Herdr lists agents and panes in tab order, so the first match is the tab's first terminal.
+// Assumes agents() and panes() list each tab's items in Herdr's order, so the first match is the tab's first agent or terminal.
 export function tabName(tab, agents, panes) {
   const own = tab.named ? cleanName(tab.name, NAME_MAX) : null;
   if (own) return own;

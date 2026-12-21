@@ -47,7 +47,7 @@ Terminal ANSI colours (red `#e0705c`, green `#5fd35f`, yellow `#d8c35a`, blue `#
 
 ## Type
 
-- **UI:** Share Tech Mono, tracked out. Space names 14 px / 2 px tracking; agent names 14 / 1.5; status words 12 / 1; section labels 11 / 3; tabs 13 / 1.5; tab names 11 px.
+- **UI:** Share Tech Mono, tracked out. Space names 14 px / 2 px tracking; agent names 14 / 1.5; status words 12 / 1; section labels 11 / 3; tab names and tab numbers 11 px.
 - **Display:** Cinzel 600, for the HERDR wordmark (19 px, 6 px tracking) and headings only.
 - **Terminal:** JetBrains Mono 13 / 20.
 
