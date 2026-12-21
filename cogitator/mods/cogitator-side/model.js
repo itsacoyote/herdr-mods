@@ -1,39 +1,9 @@
 import { markerOf } from "./marker.js";
 import { statusOf } from "./status.js";
-import { displayText, cleanName, TITLE_SCAN_MAX } from "./text.js";
+import { NAME_MAX, agentName } from "./name.js";
+import { cleanName } from "./text.js";
 
-export const NAME_MAX = 40;
 export const NARROW_PX = 160;
-
-const BRAILLE_RE = /[⠀-⣿]/g;
-
-// Agent titles lead with a status glyph, "[ ! ]" style mark or spinner; the name is the words after it.
-export function nameText(text) {
-  return String(text ?? "").replace(/^[^\p{L}\p{N}~/]+/u, "").trim();
-}
-
-export function cleanTitle(text, max) {
-  if (typeof text !== "string") return null;
-  const cleaned = displayText(text.slice(0, TITLE_SCAN_MAX).replace(BRAILLE_RE, " "), Infinity);
-  if (!cleaned) return null;
-  return displayText(nameText(cleaned), max);
-}
-
-const PATH_RE = /^(?:~|(?:~|\.{1,2})?\/\S*)$/;
-const USER_HOST_RE = /^[\w.-]+@[\w.-]+(?::.*)?$/;
-
-export function agentName(agent, tab) {
-  if (tab?.named) {
-    const named = cleanName(tab.name, NAME_MAX);
-    if (named) return named;
-  }
-  const title = cleanTitle(agent.title, NAME_MAX);
-  const program = cleanTitle(agent.program?.name, NAME_MAX);
-  const programKey = typeof agent.program?.key === "string" ? agent.program.key.toLowerCase() : null;
-  const lower = title?.toLowerCase();
-  const skip = !title || lower === program?.toLowerCase() || lower === programKey || PATH_RE.test(title) || USER_HOST_RE.test(title);
-  return skip ? (program ?? "agent") : title;
-}
 
 const trimSlashes = (path) => (path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
 

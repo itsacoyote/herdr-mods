@@ -1,7 +1,8 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, machines, panes, home, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, tabRef, counts, isNarrow, NARROW_PX, NAME_MAX, homeIcon } from "./model.js";
+import { sidebarTree, agentOrder, pad2, alerts, tabRef, counts, isNarrow, NARROW_PX, homeIcon } from "./model.js";
+import { NAME_MAX } from "./name.js";
 import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
 import { STATUS, TONES, BLINK_RAIL, tone, blink, amber } from "./status.js";
