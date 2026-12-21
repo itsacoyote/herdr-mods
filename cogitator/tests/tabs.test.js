@@ -370,6 +370,28 @@ test("a tab with no agent draws its first terminal pane's title and skips mod pa
   assert.ok(mock.texts.includes("VIM NOTES"));
   assert.equal(mock.texts.includes("SIDEBAR MOD"), false);
   assert.equal(mock.texts.includes("LATER"), false);
+  assert.equal(mock.labels["tab:t1"], "1, vim notes");
+});
+
+test("a named tab with an agent draws its own name, not the agent's", async () => {
+  await nameOn([tab("t1", 1, { name: "build", named: true })], { agents: [{ tab: "t1", title: "fix login", program: { name: "Claude" } }] });
+  assert.ok(mock.texts.includes("BUILD"));
+  assert.equal(mock.texts.includes("FIX LOGIN"), false);
+});
+
+test("a named tab's control and bidi marks are cleaned and its name is capped at 40 in the label and tooltip", () => {
+  const t = tab("t1", 3, { name: "refactor  auth\u202e\n" + "x".repeat(60), named: true });
+  const view = tabView(t, tabName(t, [], []));
+  assert.equal(view.ariaLabel, "3, refactor auth " + "x".repeat(26));
+  assert.equal(view.tooltip, "REFACTOR AUTH " + "X".repeat(26));
+  assert.equal(view.name, "REFACTOR AUTH XXXXX\u2026");
+});
+
+test("a pane title's control and bidi marks never reach the drawn name, label or tooltip", async () => {
+  await nameOn([tab("t1", 1)], { panes: [{ tab: "t1", terminal: "p1", title: "a\u0007b\u202Ec\nd" + "e".repeat(30) }] });
+  const drawn = [...mock.texts, mock.labels["tab:t1"], mock.tooltips["tab:t1"]].filter(Boolean).join("");
+  assert.equal(/[\u0000-\u001f\u202a-\u202e]/.test(drawn), false);
+  assert.ok(mock.labels["tab:t1"].startsWith("1, abc d"));
 });
 
 test("a shell pane whose title is a path draws its program name", async () => {
