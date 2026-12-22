@@ -94,7 +94,7 @@ See `03-rail.png`.
 - **Per space:** the space icon in a 32 px cell, then that space's agents in 44×30 cells, each Marker centred at 22 px. A helper is a cell of the same size under its parent, with an outline Marker.
 - **Corner marks:** placed at (31, 1) with a 1 px `chrome` halo behind them.
 - **Separators:** a small ornament rule between spaces.
-- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB 2 · TAB NAME". A helper's card also names its parent ("HELPER OF NAME"), and a helper row in the wide sidebar has the same card (`TAB 2` alone for a tab with no name of its own; the alert box names the tab the same way), and is framed with 4 px amber corner brackets when the agent is blocked.
+- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB 2 · TAB NAME" (`TAB 2` alone for a tab with no name of its own; the alert box names the tab the same way), and is framed with 4 px amber corner brackets when the agent is blocked. A helper's card also names its parent ("HELPER OF NAME"), and a helper row in the wide sidebar has the same card.
 
 ### Tab bar (30 px, across the top of the work area)
 See `04-tab-bar.png`.
