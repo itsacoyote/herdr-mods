@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { ROSTER } from "../mods/cogitator-side/assign.js";
 import { STATUS } from "../mods/cogitator-side/status.js";
 import { MARKER_COUNT } from "../mods/cogitator-side/marker.js";
+import { outlineOf } from "../design/icon-build/outline.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const at = (...p) => join(root, ...p);
@@ -75,13 +76,14 @@ test("every mod icon matches its design copy byte for byte", () => {
 
 const CLASS_GLYPHS = ["forgeworld", "sororitas", "hiveworld", "warworld", "deathworld", "feral", "civilised", "hubfortress", "feudal", "cardinal", "research", "admechknight", "shrine", "imperialknight", "necrontombworld", "hellforge"];
 const MARKER_GLYPHS = Array.from({ length: MARKER_COUNT }, (_, i) => `marker${i + 1}`);
-const NEW_GLYPHS = [...CLASS_GLYPHS, "holyterra", "sacredmars", ...MARKER_GLYPHS];
+const OUTLINE_GLYPHS = MARKER_GLYPHS.map((n) => `${n}-outline`);
+const NEW_GLYPHS = [...CLASS_GLYPHS, "holyterra", "sacredmars", ...MARKER_GLYPHS, ...OUTLINE_GLYPHS];
 const glyphDir = (mod) => at("mods", mod, "icons", "glyph");
 // An allow-list, so an event attribute smuggled in from the sheet fails here too.
 const GLYPH_ATTRS = new Set(["xmlns", "viewBox", "width", "height", "id", "maskUnits", "x", "y", "mask", "d", "cx", "cy", "r", "rx", "ry", "fill", "fill-rule", "stroke", "stroke-width", "stroke-linejoin", "stroke-linecap", "transform"]);
 
 test("every new glyph is a 24x24 mask over currentColor with no clipPath, text, filter, style or external reference", () => {
-  assert.equal(NEW_GLYPHS.length, 34);
+  assert.equal(NEW_GLYPHS.length, 50);
   for (const name of NEW_GLYPHS) {
     const svg = readFileSync(join(glyphDir("cogitator-side"), `${name}.svg`), "utf8");
     assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 24 24" width="24" height="24">/, name);
@@ -120,8 +122,35 @@ test("the tab bar's Marker glyphs are byte copies of the sidebar's", () => {
 
 test("the glyph folders hold exactly the world, Terra, Mars and Marker glyphs", () => {
   const files = (names) => names.map((n) => `${n}.svg`).sort();
-  assert.deepEqual(readdirSync(glyphDir("cogitator-side")).sort(), files([...ROSTER.worlds, "holyterra", "sacredmars", ...MARKER_GLYPHS]));
+  assert.deepEqual(readdirSync(glyphDir("cogitator-side")).sort(), files([...ROSTER.worlds, "holyterra", "sacredmars", ...MARKER_GLYPHS, ...OUTLINE_GLYPHS]));
   assert.deepEqual(readdirSync(glyphDir("cogitator-tabs")).sort(), files(MARKER_GLYPHS));
+});
+
+const sideGlyph = (name) => readFileSync(join(glyphDir("cogitator-side"), `${name}.svg`), "utf8");
+
+test("every outline Marker is the output of design/icon-build/outline.mjs", () => {
+  for (const name of MARKER_GLYPHS) {
+    const expected = outlineOf(sideGlyph(name), name);
+    assert.equal(sideGlyph(`${name}-outline`), expected, `${name}: run \`node design/icon-build/outline.mjs\``);
+    assert.equal(read("design", "icons", "glyph", `${name}-outline.svg`), expected, `${name} design copy`);
+  }
+});
+
+test("an outline Marker has an unfilled hexagon and white numeral paths", () => {
+  for (const name of OUTLINE_GLYPHS) {
+    const [hexagon, ...numerals] = sideGlyph(name).match(/<path [^>]*>/g);
+    assert.match(hexagon, / fill="none" stroke="#fff" stroke-width="0\.636" /, name);
+    assert.ok(numerals.length > 0, `${name} has no numeral`);
+    for (const path of numerals) assert.match(path, / fill="#fff" /, name);
+  }
+});
+
+test("outlineOf throws on a glyph that is not a solid Marker", () => {
+  const solid = sideGlyph("marker1");
+  assert.throws(() => outlineOf(sideGlyph("holyterra"), "holyterra"));
+  assert.throws(() => outlineOf(outlineOf(solid, "marker1"), "marker1"));
+  assert.throws(() => outlineOf(solid, "marker2"));
+  assert.throws(() => outlineOf("<svg/>", "marker1"));
 });
 
 test("the three icon credits files are identical and name the source sheet, its author and its terms", () => {
@@ -164,7 +193,7 @@ test("every STATUS size is the viewBox of its icon", () => {
 });
 
 test("every roster name has a 24x24 glyph and every status icon exists", () => {
-  for (const name of [...ROSTER.worlds, "holyterra", "sacredmars", ...MARKER_GLYPHS]) {
+  for (const name of [...ROSTER.worlds, "holyterra", "sacredmars", ...MARKER_GLYPHS, ...OUTLINE_GLYPHS]) {
     const svg = read("mods", "cogitator-side", "icons", "glyph", `${name}.svg`);
     assert.match(svg, /viewBox="0 0 24 24"/, name);
     assert.match(svg, /width="24"/, name);
