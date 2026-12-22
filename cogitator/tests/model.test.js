@@ -368,6 +368,13 @@ test("an agent that has not reported a status yet is a helper when its program i
   assert.equal(rows[1].status, "idle");
 });
 
+test("a child that reports any agent status is a helper, whatever its program", () => {
+  const program = { key: "program", name: "node", agent: false };
+  for (const status of ["working", "blocked", "idle", "done", "error"]) {
+    assert.deepEqual(shape(tree1([agent()], [term("a1"), term("h", "a1", { status, program })])), [["a1", 0], ["h", 1]], status);
+  }
+});
+
 test("a finished helper gets no row", () => {
   assert.deepEqual(shape(tree1([agent()], [term("a1"), term("h", "a1", { state: "exited" })])), [["a1", 0]]);
 });
@@ -431,6 +438,11 @@ test("a kept helper that has not reported a status uses its own tab, is marked a
   assert.deepEqual(agentOrder(tree), ["a1"]);
 });
 
+test("a kept helper that only panes() lists takes its status from terminals()", () => {
+  const status = (raw) => tree1([agent()], [term("a1"), term("k", "a1", { status: raw })], [pane({ terminal: "k" })])[1].status;
+  assert.deepEqual(["error", "blocked", "working"].map(status), ["blocked", "blocked", "working"]);
+});
+
 test("siblings follow terminals() order, kept and pane-less mixed", () => {
   const rows = tree1(
     [agent(), agent({ address: "k" })],
@@ -464,6 +476,7 @@ test("a helper is named by name, then template, then program, and an invisible n
   assert.equal(name({ name: "\u200B", template: "reviewer" }), "reviewer");
   assert.equal(name({ name: 7, template: "\u3164" }), "Claude Code");
   assert.equal(name({ name: undefined, program: undefined }), "agent");
+  assert.equal(name({ name: undefined, program: { key: "x", name: "my\u202Etool" } }), "mytool");
   assert.equal(name({ name: "a\u202Eb" + "x".repeat(100) }), "ab" + "x".repeat(38));
 });
 
@@ -487,7 +500,7 @@ test("a remote helper matches its parent by the exact prefixed address", () => {
 });
 
 test("missing or malformed terminal entries are ignored", () => {
-  const rows = tree1([agent()], [null, 3, {}, { address: 5 }, term("h", 7), term("h2", "a1")]);
+  const rows = tree1([agent()], [null, 3, {}, { address: 5 }, term(5, "a1"), term("h", 7), term("h2", "a1")]);
   assert.deepEqual(shape(rows), [["a1", 0], ["h2", 1]]);
 });
 
@@ -506,6 +519,7 @@ test("treeStems continues a parent's line past its helpers only when another age
   const row = (depth) => ({ helper: depth ? { depth } : null });
   assert.deepEqual(treeStems([0, 1, 1, 0].map(row)), [[true], [true, true], [true, false], [false]]);
   assert.deepEqual(treeStems([0, 1].map(row)), [[false], [false, false]]);
+  assert.deepEqual(treeStems([0, 1, 0, 1].map(row)), [[true], [true, false], [false], [false, false]]);
   assert.deepEqual(treeStems([0, 1, 2, 2, 1].map(row)), [
     [false], [false, true], [false, true, true], [false, true, false], [false, false],
   ]);
