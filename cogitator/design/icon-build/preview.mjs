@@ -49,16 +49,18 @@ export function previewSvg() {
     count ? rect(67, top + 4.4, 7, 2.2, C.accent) : rect(70, top + 5, 4, 1, C.dim),
   ].join("");
 
-  const agent = (top, number, tone, status, wordColor, last, selected) => {
+  const agent = (top, number, tone, status, wordColor, last, selected, helper) => {
     const mid = top + 5.5;
+    // One level in puts the helper's tree line under the centre of its parent's Marker, as in the sidebar.
+    const indent = helper ? 9.5 : 0;
     return [
       selected ? rect(0, top, 78, 11, C.selected) : "",
       selected ? `<path d="M1 ${top + 3.5}V${top + 1}H3.5M74.5 ${top + 1}H77V${top + 3.5}M1 ${top + 7.5}V${top + 10}H3.5M74.5 ${top + 10}H77V${top + 7.5}" stroke="${C.accent}" stroke-width="0.7" fill="none"/>` : "",
-      line(`M6 ${top}V${last ? mid : top + 11}`, C.border),
-      line(`M6 ${mid}H10`, C.border),
-      glyph(`marker${number}`, 11, top + 1, 9, tone),
-      bar(23, top + 4.4, 24, tone),
-      dotted(`M49 ${mid}H61`),
+      line(`M${6 + indent} ${top}V${last ? mid : top + 11}`, C.border),
+      line(`M${6 + indent} ${mid}H${10 + indent}`, C.border),
+      glyph(`marker${number}${helper ? "-outline" : ""}`, 11 + indent, top + 1, 9, tone),
+      bar(23 + indent, top + 4.4, helper ? 17 : 24, tone),
+      dotted(`M${helper ? 51.5 : 49} ${mid}H61`),
       mark[status](status === "working" ? 64.5 : status === "blocked" ? 63.5 : status === "done" ? 63 : 65, top + (status === "working" ? 3.5 : status === "blocked" ? 1 : status === "done" ? 2.4 : 3.5), tone),
       bar(68.5, top + 4.4, 6, wordColor),
     ].join("");
@@ -83,9 +85,9 @@ export function previewSvg() {
     agent(74, 3, C.dim, "idle", C.dim, true, false),
     space(85, "sacredmars", false, true),
     agent(96, 1, C.text, "done", C.muted, true, false),
-    space(109, "forgeworld", false, true),
-    agent(120, 1, C.dim, "idle", C.dim, true, false),
-    space(131, "sororitas", false, false),
+    agent(107, 1, C.text, "working", C.accent, true, false, true),
+    space(120, "forgeworld", false, true),
+    agent(131, 1, C.dim, "idle", C.dim, true, false),
 
     frame(4, 150, 70, 21, C.amber, 0.7),
     strokeIcon(7, 153, 7, 7, "0 0 12 11", 1, C.amber, '<path d="M6 1.2L11 10H1Z"/><path d="M6 4.4V6.8M6 8.2V8.4"/>'),

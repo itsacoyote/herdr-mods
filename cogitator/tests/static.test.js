@@ -488,7 +488,7 @@ test("preview.svg is the output of design/icon-build/preview.mjs and shows the n
   const { previewSvg } = await import(at("design", "icon-build", "preview.mjs"));
   const svg = read(layout().preview);
   assert.equal(svg, previewSvg(), "run `node design/icon-build/preview.mjs` to regenerate preview.svg");
-  for (const id of ["cgm-holyterra", "cgm-sacredmars", "cgm-marker1", "cgm-marker5"]) assert.ok(svg.includes(id), `${id} is missing`);
+  for (const id of ["cgm-holyterra", "cgm-sacredmars", "cgm-marker1", "cgm-marker5", "cgm-marker1-outline"]) assert.ok(svg.includes(id), `${id} is missing`);
   const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length, "mask ids must be unique");
 });
