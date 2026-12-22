@@ -107,21 +107,22 @@ export function previewSvg() {
   const tab = (x, number, tone, status, active) => {
     const accent = status === "blocked" ? C.amber : C.accent;
     return [
-      active ? rect(x, 0, 28, 16.4, C.selected) : "",
-      active ? rect(x, 15.4, 28, 1, accent) : "",
+      active ? rect(x, 0, 38, 16.4, C.selected) : "",
+      active ? rect(x, 15.4, 38, 1, accent) : "",
       glyph(`marker${number}`, x + 4, 3.7, 9, tone),
-      status ? mark[status](x + 18, 5.2, tone) : "",
+      bar(x + 15, 6.9, 9, tone),
+      status ? mark[status](x + 28, 5.2, tone) : "",
     ].join("");
   };
 
   const tabBar = [
     tab(83, 1, C.muted, "idle", false),
-    tab(113, 2, C.bright, "working", true),
-    tab(143, 3, C.amber, "blocked", false),
-    tab(173, 4, C.muted, "done", false),
-    tab(203, 5, C.muted, null, false),
-    plus(236, 5.5, 6, C.text),
-    bar(286, 6.9, 26, C.muted),
+    tab(123, 2, C.bright, "working", true),
+    tab(163, 3, C.amber, "blocked", false),
+    tab(203, 4, C.muted, "done", false),
+    tab(243, 5, C.muted, null, false),
+    plus(284, 5.5, 6, C.text),
+    bar(296, 6.9, 18, C.muted),
   ];
 
   const pane = [

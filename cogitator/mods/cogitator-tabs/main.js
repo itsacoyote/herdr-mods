@@ -1,8 +1,8 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, theme, run } from "herdr";
+import { spaces, agents, panes, theme, run } from "herdr";
 import { tone } from "./status.js";
-import { tabView, labelOf } from "./tabs.js";
+import { tabView, tabName, labelOf } from "./tabs.js";
 
 const UI = "mods/cogitator-tabs/icons/ui/";
 const GLYPH = "mods/cogitator-tabs/icons/glyph/";
@@ -17,6 +17,7 @@ const TAB_PAD_L = 14;
 const TAB_PAD_R = 20;
 const MARKER_PX = 16;
 const MARKER_TEXT = 11;
+const NAME_TEXT = 11;
 const GLYPH_CELL_W = 10;
 const GLYPH_CELL_H = 14;
 const GLYPH_GAP = 9;
@@ -41,6 +42,8 @@ export default class CogitatorTabs extends View {
     const space = spaces().find((s) => s.active);
     const color = (name) => tone(name, t);
 
+    const agentList = agents();
+    const paneList = panes();
     const tabs = space?.tabs ?? [];
     const activeIndex = tabs.findIndex((tab) => tab.active);
     const activeId = tabs[activeIndex]?.id;
@@ -59,7 +62,7 @@ export default class CogitatorTabs extends View {
         .when(Boolean(marker?.text), (el) => el.child(div().text_size(MARKER_TEXT).whitespace_nowrap().child(marker.text)));
 
     const tabEl = (tab, i) => {
-      const view = tabView(tab);
+      const view = tabView(tab, tabName(tab, agentList, paneList));
       const fill = view.fill && t[view.fill];
       return h_flex()
         .id(`tab:${tab.id}`)
@@ -73,6 +76,7 @@ export default class CogitatorTabs extends View {
         .when(!fill && tab.status === "blocked", (el) => el.hover((s) => s.bg(t.raised)))
         .when(!fill && tab.status !== "blocked", (el) => el.hover((s) => s.bg(t.raised).text_color(t.foreground)))
         .child(markerCell(view.marker))
+        .when(Boolean(view.name), (el) => el.child(div().text_size(NAME_TEXT).whitespace_nowrap().child(view.name)))
         .when(Boolean(view.glyph), (el) => el.child(glyphCell(view.glyph)))
         .when(tab.active, (el) => el.child(div().absolute().bottom(0).left(0).right(0).h(ACTIVE_LINE_H).bg(color(view.lineTone))))
         .child(svg(CHAMFER_SVG).absolute().top(0).right(0).size(CHAMFER_PX).text_color(t.chrome));

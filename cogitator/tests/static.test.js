@@ -533,6 +533,15 @@ test("the two marker.js copies are byte-identical", () => {
   assert.ok(readFileSync(at("mods", "cogitator-tabs", "marker.js")).equals(readFileSync(at("mods", "cogitator-side", "marker.js"))));
 });
 
+test("the two name.js copies are identical", () => {
+  assert.ok(readFileSync(at("mods", "cogitator-tabs", "name.js")).equals(readFileSync(at("mods", "cogitator-side", "name.js"))));
+});
+
+test("name.js writes its non-ASCII ranges as escapes", () => {
+  const source = readFileSync(at("mods", "cogitator-side", "name.js"), "utf8");
+  assert.match(source, /^[\x00-\x7f]*$/);
+});
+
 test("text.js writes its invisible characters as escapes", () => {
   const source = readFileSync(at("mods", "cogitator-side", "text.js"), "utf8");
   assert.match(source, /^[\x00-\x7f]*$/);

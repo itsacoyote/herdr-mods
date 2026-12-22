@@ -47,7 +47,7 @@ Terminal ANSI colours (red `#e0705c`, green `#5fd35f`, yellow `#d8c35a`, blue `#
 
 ## Type
 
-- **UI:** Share Tech Mono, tracked out. Space names 14 px / 2 px tracking; agent names 14 / 1.5; status words 12 / 1; section labels 11 / 3; tabs 13 / 1.5.
+- **UI:** Share Tech Mono, tracked out. Space names 14 px / 2 px tracking; agent names 14 / 1.5; status words 12 / 1; section labels 11 / 3; tab names and tab numbers 11 px.
 - **Display:** Cinzel 600, for the HERDR wordmark (19 px, 6 px tracking) and headings only.
 - **Terminal:** JetBrains Mono 13 / 20.
 
@@ -98,9 +98,9 @@ See `03-rail.png`.
 ### Tab bar (30 px, across the top of the work area)
 See `04-tab-bar.png`.
 
-- **Tabs:** Padding is 0 20 0 14 with a 2 px gap between tabs, and the top-right corner is cut off at 9 px (`clip-path`). Each tab draws its Marker (16 px; 17 and above shows the number as 11 px text), then its status glyph. No name is drawn. The name is the tooltip for a tab that has one, and the accessible label is "N, Name, status" (the number, the name if any, the status).
-- **Active tab:** `selected` fill, bright Marker, and a 2 px line at the bottom, full width, in accent (amber if that tab is blocked).
-- **Inactive tabs:** muted Marker; hover gives the `raised` fill and `text` colour. A tab that needs the user stays amber even when inactive.
+- **Tabs:** Padding is 0 20 0 14 with a 2 px gap between tabs, and the top-right corner is cut off at 9 px (`clip-path`). Each tab draws its Marker (16 px; 17 and above shows the number as 11 px text), then its name in capitals (11 px, cut at 20 characters with `…`), then its status glyph. The name is the tab's own name, else its first agent's name, else the title or program of its first terminal pane (the same rule as the sidebar rows). A tab whose name is cut shows the full name as a tooltip. The accessible label is "N, Name, status" (the number, the name, the status).
+- **Active tab:** `selected` fill, bright Marker and name, and a 2 px line at the bottom, full width, in accent (amber if that tab is blocked).
+- **Inactive tabs:** muted Marker and name; hover gives the `raised` fill and `text` colour. A tab that needs the user keeps its amber Marker and name even when inactive.
 - **Right end:** a + button (30×30), then, pushed to the far right, the space name with a small ornament rule (11 px, 3 px tracking).
 
 ### Terminal panes

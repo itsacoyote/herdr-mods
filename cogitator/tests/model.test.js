@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STATUS, TONES, BLINK_RAIL, amber, blink, statusOf, tone } from "../mods/cogitator-side/status.js";
 import { cleanName, shout } from "../mods/cogitator-side/text.js";
-import { agentName, agentOrder, alerts, cleanTitle, counts, homeIcon, isNarrow, pad2, sidebarTree, tabRef } from "../mods/cogitator-side/model.js";
+import { agentName, cleanTitle } from "../mods/cogitator-side/name.js";
+import { agentOrder, alerts, counts, homeIcon, isNarrow, pad2, sidebarTree, tabRef } from "../mods/cogitator-side/model.js";
 
 const theme = { foreground: "#9fe8a0", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" };
 
@@ -331,4 +332,11 @@ test("alert entries carry their tab's position", () => {
   );
   assert.equal(alerts(tree)[0].position, 2);
   assert.equal(alerts(tree)[0].tab, "build");
+});
+
+test("agentName returns the given fallback when there is no usable title or program", () => {
+  const bare = agent({ title: "", program: { key: "x", name: "" } });
+  assert.equal(agentName(bare, tab(), null), null);
+  assert.equal(agentName(bare, tab(), "tab"), "tab");
+  assert.equal(agentName(bare, tab()), "agent");
 });

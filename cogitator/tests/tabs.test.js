@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mount, mock, byId } from "./load.js";
-import { tabView } from "../mods/cogitator-tabs/tabs.js";
+import { tabView, tabName } from "../mods/cogitator-tabs/tabs.js";
 
 const TABS = "mods/cogitator-tabs/main.js";
 const THEME = {
@@ -18,12 +18,12 @@ beforeEach(() => {
   mock.theme = THEME;
 });
 
-test("tabView caps the name and shows no glyph for a tab without an agent", () => {
-  const view = tabView(tab("t1", 3, { name: "refactor  auth‮\n" + "x".repeat(60), named: true }));
+test("tabView draws no name and no glyph for a tab without an agent", () => {
+  const view = tabView(tab("t1", 3));
   assert.equal(view.glyph, null);
-  assert.equal(view.tooltip, "REFACTOR AUTH " + "X".repeat(26));
-  assert.equal(Array.from(view.tooltip).length, 40);
-  assert.equal(view.ariaLabel, "3, refactor auth " + "x".repeat(26));
+  assert.equal(view.name, null);
+  assert.equal(view.tooltip, null);
+  assert.equal(view.ariaLabel, "3");
   assert.equal(tabView(tab("t2", 3, { name: " ​ " })).ariaLabel, "3");
 });
 
@@ -33,6 +33,14 @@ test("a tab named with only invisible marks is labelled by its number and has no
     assert.equal(view.ariaLabel, "4");
     assert.equal(view.tooltip, null);
   }
+});
+
+test("a tab named with only invisible marks falls back to its agent's name", async () => {
+  mock.spaces = [space([tab("t1", 1, { name: "\u2800", named: true })])];
+  mock.agents = [{ tab: "t1", title: "fix login", program: { name: "Claude" } }];
+  const { render } = await mount(TABS);
+  render();
+  assert.ok(mock.texts.includes("FIX LOGIN"));
 });
 
 test("a blocked tab is amber and its bottom line is amber when active", () => {
@@ -111,37 +119,44 @@ test("no active space renders only the + button", async () => {
   assert.deepEqual(Object.keys(mock.clicks), ["tabs:new"]);
 });
 
-test("a tab's accessible label keeps its name and status word", async () => {
+test("a tab's accessible label is its position, its uncut name and its status word", async () => {
   mock.spaces = [space([tab("t1", 1, { name: "build", named: true, status: "working" }), tab("t2", 2)])];
   const { render } = await mount(TABS);
   render();
   assert.equal(mock.labels["tab:t1"], "1, build, working");
   assert.equal(mock.labels["tab:t2"], "2");
   assert.equal(tabView(tab("t3", 3, { status: "working" })).ariaLabel, "3, working");
-  assert.equal(tabView(tab("t4", 4, { name: "Build", named: true, status: "working" })).ariaLabel, "4, Build, working");
-  assert.equal(tabView({ ...tab("t5", 0, { name: "Build", named: true }) }).ariaLabel, "Build");
-  assert.equal(tabView(tab("t6", 17, { name: "Build", named: true })).ariaLabel, "17, Build");
+  assert.equal(tabView(tab("t4", 4, { status: "working" }), "Build").ariaLabel, "4, Build, working");
+  assert.equal(tabView(tab("t5", 0), "Build").ariaLabel, "Build");
+  assert.equal(tabView(tab("t6", 17), "Build").ariaLabel, "17, Build");
   assert.ok(mock.texts.includes("ALPHA"));
 });
 
-test("a named tab shows its name as a tooltip; an unnamed tab has none", async () => {
-  mock.spaces = [space([tab("t1", 1, { name: "build", named: true }), tab("t2", 2)])];
+test("a named tab draws its name in capitals between its Marker and its glyph", async () => {
+  mock.spaces = [space([tab("t1", 1, { name: "build", named: true, status: "done" }), tab("t2", 2)])];
   const { render } = await mount(TABS);
   render();
-  assert.equal(mock.tooltips["tab:t1"], "BUILD");
-  assert.equal("tab:t2" in mock.tooltips, false);
+  const kids = byId("tab:t1").kids;
+  const nameEl = kids.find((k) => k.calls.child?.[0] === "BUILD");
+  assert.ok(nameEl, "no name drawn");
+  assert.equal(nameEl.calls.text_size[0], 11);
+  assert.equal(nameEl.calls.text_color, undefined);
+  const glyphIdx = kids.findIndex((k) => k.kids.some((c) => /status-done/.test(c.path ?? "")));
+  assert.equal(kids.indexOf(markerCell("tab:t1")) < kids.indexOf(nameEl), true);
+  assert.equal(kids.indexOf(nameEl) < glyphIdx, true);
+  assert.equal("tab:t1" in mock.tooltips, false);
+  assert.deepEqual(mock.maxWidths, []);
 });
 
-test("each tab draws the Marker of its position and no name", async () => {
+test("each tab draws the Marker of its position and no number text", async () => {
   mock.spaces = [space([tab("t1", 1, { name: "build", named: true }), tab("t2", 2), tab("t3", 3)])];
   const { render } = await mount(TABS);
   render();
   assert.deepEqual(markerBoxes().map((b) => b.path), [1, 2, 3].map((n) => `mods/cogitator-tabs/icons/glyph/marker${n}.svg`));
-  assert.equal(mock.texts.includes("BUILD"), false);
   assert.equal(mock.texts.includes("2"), false);
 });
 
-test("a tab with an agent draws its Marker then its status glyph; a shell-only tab draws only the Marker", async () => {
+test("a tab with an agent draws its Marker then its status glyph; a tab with no agent and no terminal pane draws only the Marker", async () => {
   mock.spaces = [space([tab("t1", 1, { status: "done" }), tab("t2", 2)])];
   const { render } = await mount(TABS);
   render();
@@ -204,12 +219,14 @@ test("the space name on the right is cleaned like a tab name", async () => {
 });
 
 test("a tab name and a space name keep their leading brackets", async () => {
-  assert.equal(tabView(tab("t1", 1, { name: "[wip] api", named: true })).tooltip, "[WIP] API");
+  const named = tabView(tab("t1", 1, { name: "[wip] api", named: true }), "[wip] api");
+  assert.equal(named.name, "[WIP] API");
+  assert.equal(named.tooltip, null);
   assert.equal(tabView(tab("t2", 4, { name: "ㅤㅤ" })).ariaLabel, "4");
-  mock.spaces = [space([tab("t1", 1)], { name: "[wip] api" })];
+  mock.spaces = [space([tab("t1", 1, { name: "[wip] api", named: true })], { name: "[wip] api" })];
   const { render } = await mount(TABS);
   render();
-  assert.ok(mock.texts.includes("[WIP] API"));
+  assert.equal(mock.texts.filter((t) => t === "[WIP] API").length, 2);
 });
 
 test("only an inactive, unblocked tab turns its text to the foreground color on hover", async () => {
@@ -226,7 +243,8 @@ test("only an inactive, unblocked tab turns its text to the foreground color on 
 });
 
 test("a tab name stays within 40 characters after upper-casing", () => {
-  assert.equal(Array.from(tabView(tab("t1", 1, { name: "ﬃ".repeat(40), named: true })).tooltip).length <= 40, true);
+  const name = tabName(tab("t1", 1, { name: "ﬃ".repeat(40), named: true }), [], []);
+  assert.equal(Array.from(tabView(tab("t1", 1), name).tooltip).length <= 40, true);
 });
 
 test("tabs are tab roles with a position and a selected state inside a tab list", async () => {
@@ -317,4 +335,113 @@ test("the + button has a tooltip and turns raised on hover", async () => {
   render();
   assert.equal(mock.tooltips["tabs:new"], "New tab");
   assert.deepEqual(mock.hovers["tabs:new"], [["bg", THEME.raised]]);
+});
+
+const agent = (id, extra = {}) => ({ tab: id, title: "fix login", program: { name: "Claude", key: "claude" }, ...extra });
+const nameOn = async (tabs, { agents = [], panes = [] } = {}) => {
+  mock.spaces = [space(tabs)];
+  mock.agents = agents;
+  mock.panes = panes;
+  const { render } = await mount(TABS);
+  render();
+};
+
+test("an unnamed tab with an agent draws that agent's sidebar name", async () => {
+  await nameOn([tab("t1", 1)], { agents: [agent("t1", { title: "\u280B refactor auth" })] });
+  assert.ok(mock.texts.includes("REFACTOR AUTH"));
+  assert.equal(mock.labels["tab:t1"], "1, refactor auth");
+});
+
+test("a tab with two agents draws the first agent's name even when the second is focused", async () => {
+  await nameOn([tab("t1", 1)], { agents: [agent("t1", { title: "first" }), agent("t1", { title: "second", focused: true })] });
+  assert.ok(mock.texts.includes("FIRST"));
+  assert.equal(mock.texts.includes("SECOND"), false);
+});
+
+test("a tab with no agent draws its first terminal pane's title and skips mod panes", async () => {
+  await nameOn([tab("t1", 1)], {
+    panes: [
+      { tab: "t1", terminal: null, title: "sidebar mod" },
+      { tab: "t2", terminal: "x", title: "elsewhere" },
+      { tab: "t1", terminal: "p1", title: "vim notes" },
+      { tab: "t1", terminal: "p2", title: "later" },
+    ],
+  });
+  assert.ok(mock.texts.includes("VIM NOTES"));
+  assert.equal(mock.texts.includes("SIDEBAR MOD"), false);
+  assert.equal(mock.texts.includes("LATER"), false);
+  assert.equal(mock.labels["tab:t1"], "1, vim notes");
+});
+
+test("a named tab with an agent draws its own name, not the agent's", async () => {
+  await nameOn([tab("t1", 1, { name: "build", named: true })], { agents: [{ tab: "t1", title: "fix login", program: { name: "Claude" } }] });
+  assert.ok(mock.texts.includes("BUILD"));
+  assert.equal(mock.texts.includes("FIX LOGIN"), false);
+});
+
+test("a named tab's control and bidi marks are cleaned and its name is capped at 40 in the label and tooltip", () => {
+  const t = tab("t1", 3, { name: "refactor  auth\u202e\n" + "x".repeat(60), named: true });
+  const view = tabView(t, tabName(t, [], []));
+  assert.equal(view.ariaLabel, "3, refactor auth " + "x".repeat(26));
+  assert.equal(view.tooltip, "REFACTOR AUTH " + "X".repeat(26));
+  assert.equal(view.name, "REFACTOR AUTH XXXXX\u2026");
+});
+
+test("a pane title's control and bidi marks never reach the drawn name, label or tooltip", async () => {
+  await nameOn([tab("t1", 1)], { panes: [{ tab: "t1", terminal: "p1", title: "a\u0007b\u202Ec\nd" + "e".repeat(30) }] });
+  const drawn = [...mock.texts, mock.labels["tab:t1"], mock.tooltips["tab:t1"]].filter(Boolean).join("");
+  assert.equal(/[\u0000-\u001f\u202a-\u202e]/.test(drawn), false);
+  assert.ok(mock.labels["tab:t1"].startsWith("1, abc d"));
+});
+
+test("a shell pane whose title is a path draws its program name", async () => {
+  await nameOn([tab("t1", 1)], { panes: [{ tab: "t1", terminal: "p1", title: "~/work/app", program: { name: "zsh", key: "zsh" } }] });
+  assert.ok(mock.texts.includes("ZSH"));
+});
+
+test("a pane with no usable title or program draws no name, never AGENT", async () => {
+  await nameOn([tab("t1", 1)], { panes: [{ tab: "t1", terminal: "p1", title: "\u2800", program: null }] });
+  assert.equal(mock.texts.includes("AGENT"), false);
+  assert.equal(byId("tab:t1").kids.some((k) => k.calls.text_size), false);
+  assert.equal(mock.labels["tab:t1"], "1");
+});
+
+test("a tab with no usable name draws only its Marker and glyph", async () => {
+  await nameOn([tab("t1", 1, { status: "done" })]);
+  const kids = byId("tab:t1").kids;
+  assert.equal(kids.some((k) => k.calls.text_size), false);
+  assert.equal(kids.some((k) => k.kids.some((c) => /status-done/.test(c.path ?? ""))), true);
+  assert.equal(mock.labels["tab:t1"], "1, done");
+});
+
+test("a name of 20 characters is drawn whole with no tooltip", async () => {
+  const name = "a".repeat(20);
+  await nameOn([tab("t1", 1, { name, named: true })]);
+  assert.ok(mock.texts.includes(name.toUpperCase()));
+  assert.equal("tab:t1" in mock.tooltips, false);
+});
+
+test("a name of 21 characters is cut to 19 and an ellipsis and its tooltip is the full name", async () => {
+  const name = "b".repeat(21);
+  await nameOn([tab("t1", 1, { name, named: true })]);
+  assert.ok(mock.texts.includes("B".repeat(19) + "\u2026"));
+  assert.equal(mock.tooltips["tab:t1"], "B".repeat(21));
+  assert.equal(mock.labels["tab:t1"], `1, ${name}`);
+});
+
+test("the cut counts code points after upper-casing", () => {
+  const fi = tabView(tab("t1", 1), "\uFB03".repeat(8));
+  assert.equal(fi.name, "FFI".repeat(6) + "F" + "\u2026");
+  assert.equal(fi.tooltip, "FFI".repeat(8));
+  const emoji = tabView(tab("t2", 1), "\u{1F600}".repeat(21));
+  assert.equal(emoji.name, "\u{1F600}".repeat(19) + "\u2026");
+  assert.equal(tabView(tab("t3", 1), "\u{1F600}".repeat(20)).tooltip, null);
+});
+
+test("a remote tab matches agents and panes by its prefixed id", async () => {
+  await nameOn([tab("m1:t1", 1), tab("m1:t2", 2), tab("t1", 3)], {
+    agents: [agent("m1:t1", { title: "remote agent" })],
+    panes: [{ tab: "m1:t2", terminal: "p", title: "remote shell" }, { tab: "t1", terminal: "q", title: "local" }],
+  });
+  assert.deepEqual(mock.texts.filter((t) => /REMOTE|LOCAL/.test(t)), ["REMOTE AGENT", "REMOTE SHELL", "LOCAL"]);
 });
