@@ -1148,3 +1148,66 @@ test("a helper's row and rail cell disappear when its terminal finishes", async 
     assert.ok(!glyphs().some((g) => g.endsWith("-outline.svg")), `${px} px`);
   }
 });
+
+const tree = (mains, helpers) =>
+  load({
+    spaces: [space("s1", "forge", { tabs: [tabAt("s1-tab", 1)] })],
+    agents: mains.map((id) => agent(id, "s1")),
+    terminals: helpers.map(([id, parent, extra]) => term(id, parent, extra)),
+  });
+const rowKids = (address) => byId(`agent:${address}`).kids;
+const vLines = (address) => rowKids(address).filter((k) => k.w === 1 && k.calls.absolute).map((k) => [k.calls.left[0], k.h]);
+const elbows = (address) => rowKids(address).filter((k) => k.w === 8 && k.h === 1).map((k) => [k.calls.left[0], k.calls.top[0]]);
+
+test("a helper row is indented 24 px per level, up to two levels", async () => {
+  tree(["t1"], [["h", "t1"], ["g", "h"], ["f", "g"]]);
+  const { render } = await mount(SIDE);
+  render();
+  const geometry = (id) => [byId(`agent:${id}`).calls.pl[0], byId(`agent:${id}`).h, elbows(id)];
+  assert.deepEqual(geometry("t1"), [34, 30, [[21, 15]]]);
+  assert.deepEqual(geometry("h"), [58, 30, [[45, 15]]]);
+  assert.deepEqual(geometry("g"), [82, 30, [[69, 15]]]);
+  assert.deepEqual(geometry("f"), [82, 30, [[69, 15]]]);
+});
+
+test("a parent's tree line passes its helpers when another agent follows and stops when none does", async () => {
+  tree(["t1", "t2"], [["h", "t1"], ["g", "h"]]);
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(vLines("t1"), [[21, 30]]);
+  assert.deepEqual(vLines("h"), [[21, 30], [45, 15]]);
+  assert.deepEqual(vLines("g"), [[21, 30], [69, 15]]);
+  assert.deepEqual(vLines("t2"), [[21, 15]]);
+
+  tree(["t1"], [["h", "t1"], ["g", "h"]]);
+  render();
+  assert.deepEqual(vLines("t1"), [[21, 15]]);
+  assert.deepEqual(vLines("h"), [[45, 15]]);
+  assert.deepEqual(vLines("g"), [[69, 15]]);
+});
+
+test("the last helper's own line stops at mid-row", async () => {
+  tree(["t1"], [["h", "t1"], ["g", "h"], ["j", "t1"]]);
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(vLines("h"), [[45, 30]]);
+  assert.deepEqual(vLines("g"), [[45, 30], [69, 15]]);
+  assert.deepEqual(vLines("j"), [[45, 15]]);
+});
+
+test("helper rows show the status word from 240 px and main rows from 200 px", async () => {
+  tree(["t1"], [["h", "t1", { status: "blocked" }]]);
+  const { render, cx } = await mount(SIDE);
+  const shown = (id, word) => [rowKids(id).some((k) => k.calls.border_dashed), rowKids(id).some((k) => k.calls.child?.[0] === word)];
+  const check = (label, main, helper) => {
+    render();
+    assert.deepEqual(shown("t1", "SBY"), [main, main], `main at ${label}`);
+    assert.deepEqual(shown("h", "BLK"), [helper, helper], `helper at ${label}`);
+    assert.ok(mock.svgs.some((p) => p.endsWith("status-idle.svg")) && mock.svgs.some((p) => p.endsWith("status-orders.svg")), `mark lost at ${label}`);
+  };
+  check("unknown width", true, true);
+  for (const [width, main, helper] of [[240, true, true], [239, true, false], [200, true, false], [199, false, false]]) {
+    mock.onSize({ width }, cx);
+    check(`${width} px`, main, helper);
+  }
+});
