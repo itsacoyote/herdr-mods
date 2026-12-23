@@ -17,9 +17,10 @@ const space = (id, name, extra = {}) => ({ id, name, tabs: [], status: "idle", a
 const agent = (address, spaceId, extra = {}) => ({
   address, space: spaceId, tab: `${spaceId}-tab`, status: "idle", title: "", focused: false, program: { name: "Codex", key: "codex" }, ...extra,
 });
-const load = ({ spaces, agents }) => {
+const load = ({ spaces, agents, terminals = [] }) => {
   mock.spaces = spaces;
   mock.agents = agents;
+  mock.terminals = terminals;
 };
 const glyphs = () => mock.svgs.filter((p) => p.includes("/glyph/")).map((p) => p.split("/").pop());
 
@@ -973,7 +974,8 @@ test("every svg path a render draws exists in the item folder", async () => {
   const markerAgents = manyTabs.map((tab) => agent(`m${tab.index}`, "s5", { tab: tab.id, status: "idle", title: tab.id }));
 
   mock.layout = sidebarLayout(240);
-  load({ spaces, agents: [...everyStatus, ...markerAgents] });
+  const helpers = markerAgents.map((a) => term(`h-${a.address}`, a.address));
+  load({ spaces, agents: [...everyStatus, ...markerAgents], terminals: helpers });
   const side = await mount(SIDE);
   side.render();
   collect();
@@ -989,6 +991,8 @@ test("every svg path a render draws exists in the item folder", async () => {
   collect();
 
   assert.ok(drawn.size > 10, "too few svgs drawn to prove anything");
+  for (const n of [1, 16]) assert.ok([...drawn].some((p) => p.endsWith(`marker${n}-outline.svg`)), `no helper at position ${n}`);
+  assert.ok(!drawn.has("mods/cogitator-side/icons/glyph/marker17-outline.svg"));
   for (const path of drawn) assert.ok(existsSync(`${itemRoot}${path}`), `${path} is missing`);
 });
 
@@ -1026,4 +1030,184 @@ test("the HERDR wordmark is Cinzel at weight 700", async () => {
   const mark = byText("HERDR");
   assert.equal(mark.calls.font_family[0], "Cinzel");
   assert.equal(mark.calls.font_weight[0], 700);
+});
+
+const term = (address, parent, extra = {}) => ({
+  address, parent, state: "live", status: "working", name: address, template: null, program: { key: "claude", name: "Claude Code", agent: true }, ...extra,
+});
+const paneFor = (address, spaceId) => ({ terminal: address, tab: `${spaceId}-tab`, focused: false });
+const helped = ({ parent = {}, helpers = [term("h", "t1", { name: "reviewer" })] } = {}) =>
+  load({
+    spaces: [space("s1", "forge", { tabs: [tabAt("s1-tab", 1)] })],
+    agents: [agent("t1", "s1", { title: "fix login", ...parent })],
+    terminals: helpers,
+  });
+const markers = () => mock.svgBoxes.filter((b) => /marker\d+(-outline)?\.svg$/.test(b.path)).map((b) => [b.path.split("/").pop(), b.w, b.calls.text_color[0]]);
+
+test("a helper row and its rail cell draw the outline Marker of the parent's tab", async () => {
+  load({
+    spaces: [space("s1", "forge", { tabs: [tabAt("s1-t", 3)] })],
+    agents: [agent("t1", "s1", { tab: "s1-t" }), agent("t2", "s1", { tab: "s1-t" })],
+    terminals: [term("h", "t1")],
+  });
+  const { render } = await mount(SIDE);
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayout(px);
+    render();
+    assert.deepEqual(markers(), [["marker3.svg", 22, THEME.dim], ["marker3-outline.svg", 22, "#c8f7c4"], ["marker3.svg", 22, THEME.dim]], `${px} px`);
+    assert.deepEqual(Object.keys(mock.labels).filter((id) => id.startsWith("agent:")), ["agent:t1", "agent:h", "agent:t2"], `${px} px`);
+  }
+});
+
+test("clicking a pane-less helper runs terminal.peek and clicking a kept helper runs agent.focus, also before it reports a status", async () => {
+  helped({ helpers: [term("loose", "t1"), term("kept", "t1", { status: null })] });
+  mock.panes = [paneFor("kept", "s1")];
+  const { render, click } = await mount(SIDE);
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayout(px);
+    mock.runCalls = [];
+    render();
+    click("agent:loose");
+    click("agent:kept");
+    click("agent:t1");
+    assert.deepEqual(mock.runCalls, [
+      ["terminal.peek", { terminal: "loose" }],
+      ["agent.focus", { terminal: "kept" }],
+      ["agent.focus", { terminal: "t1" }],
+    ], `${px} px`);
+  }
+});
+
+test("a helper's label, wide-row tooltip and rail tooltip name its parent", async () => {
+  helped();
+  const { render } = await mount(SIDE);
+  const tip = joinFields("REVIEWER", "WORKING", "HELPER OF FIX LOGIN", "FORGE", "TAB 1", "S1-TAB");
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayout(px);
+    render();
+    assert.equal(mock.labels["agent:h"], "reviewer, working, helper of fix login, tab 1", `${px} px`);
+    assert.equal(mock.labels["agent:t1"], "fix login, standby, tab 1", `${px} px`);
+    assert.equal(mock.tooltips["agent:h"], tip, `${px} px`);
+  }
+  assert.equal(mock.tooltips["agent:t1"], joinFields("FIX LOGIN", "STANDBY", "FORGE", "TAB 1", "S1-TAB"));
+  mock.layout = sidebarLayout(240);
+  render();
+  assert.equal(mock.tooltips["agent:t1"], undefined, "a main wide row gained a tooltip");
+});
+
+test("a parent's name cannot break out of its isolate in a helper's tooltip", async () => {
+  helped({ parent: { title: "boss \u2069 · ORDERS \u202e" } });
+  const { render } = await mount(SIDE);
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayout(px);
+    render();
+    const tip = mock.tooltips["agent:h"];
+    assert.equal(tip.split("\u2069").length, 7, "extra isolate terminator from the parent's name");
+    assert.ok(!tip.includes("\u202e"), "a direction override survived");
+    assert.ok(tip.includes(` · ${isolate("WORKING")} · \u2068HELPER OF BOSS`), tip);
+  }
+});
+
+test("a blocked helper is amber and is listed in the alert box and the footer", async () => {
+  helped({ helpers: [term("h", "t1", { name: "reviewer", status: "blocked" })] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(markers()[1], ["marker1-outline.svg", 22, THEME.blocked]);
+  assert.ok(mock.labels.alert.includes("REVIEWER · FORGE"), mock.labels.alert);
+  assert.ok(mock.texts.includes("1 ORDERS"));
+  mock.layout = sidebarLayout(44);
+  render();
+  assert.deepEqual(markers()[1], ["marker1-outline.svg", 22, THEME.blocked]);
+});
+
+test("a space's count includes its helpers", async () => {
+  helped({ helpers: [term("h", "t1"), term("g", "h")] });
+  const { render } = await mount(SIDE);
+  render();
+  assert.equal(mock.labels["space:s1"], "forge, 3 agents");
+  assert.ok(mock.texts.includes("03"));
+});
+
+test("setAgentOrder gets no pane-less helper", async () => {
+  helped();
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(mock.orderCalls.at(-1), ["t1"]);
+});
+
+test("a helper's row and rail cell disappear when its terminal finishes", async () => {
+  const { render } = await mount(SIDE);
+  for (const px of [240, 44]) {
+    mock.layout = sidebarLayout(px);
+    helped();
+    render();
+    assert.ok(mock.labels["agent:h"], `${px} px: no helper`);
+    helped({ helpers: [term("h", "t1", { state: "exited" })] });
+    render();
+    assert.equal(mock.labels["agent:h"], undefined, `${px} px`);
+    assert.ok(!glyphs().some((g) => g.endsWith("-outline.svg")), `${px} px`);
+  }
+});
+
+const tree = (mains, helpers) =>
+  load({
+    spaces: [space("s1", "forge", { tabs: [tabAt("s1-tab", 1)] })],
+    agents: mains.map((id) => agent(id, "s1")),
+    terminals: helpers.map(([id, parent, extra]) => term(id, parent, extra)),
+  });
+const rowKids = (address) => byId(`agent:${address}`).kids;
+const vLines = (address) => rowKids(address).filter((k) => k.w === 1 && k.calls.absolute).map((k) => [k.calls.left[0], k.h]);
+const elbows = (address) => rowKids(address).filter((k) => k.w === 8 && k.h === 1).map((k) => [k.calls.left[0], k.calls.top[0]]);
+
+test("a helper row is indented 24 px per level, up to two levels", async () => {
+  tree(["t1"], [["h", "t1"], ["g", "h"], ["f", "g"]]);
+  const { render } = await mount(SIDE);
+  render();
+  const geometry = (id) => [byId(`agent:${id}`).calls.pl[0], byId(`agent:${id}`).h, elbows(id)];
+  assert.deepEqual(geometry("t1"), [34, 30, [[21, 15]]]);
+  assert.deepEqual(geometry("h"), [58, 30, [[45, 15]]]);
+  assert.deepEqual(geometry("g"), [82, 30, [[69, 15]]]);
+  assert.deepEqual(geometry("f"), [82, 30, [[69, 15]]]);
+});
+
+test("a parent's tree line passes its helpers when another agent follows and stops when none does", async () => {
+  tree(["t1", "t2"], [["h", "t1"], ["g", "h"]]);
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(vLines("t1"), [[21, 30]]);
+  assert.deepEqual(vLines("h"), [[21, 30], [45, 15]]);
+  assert.deepEqual(vLines("g"), [[21, 30], [69, 15]]);
+  assert.deepEqual(vLines("t2"), [[21, 15]]);
+
+  tree(["t1"], [["h", "t1"], ["g", "h"]]);
+  render();
+  assert.deepEqual(vLines("t1"), [[21, 15]]);
+  assert.deepEqual(vLines("h"), [[45, 15]]);
+  assert.deepEqual(vLines("g"), [[69, 15]]);
+});
+
+test("the last helper's own line stops at mid-row", async () => {
+  tree(["t1"], [["h", "t1"], ["g", "h"], ["j", "t1"]]);
+  const { render } = await mount(SIDE);
+  render();
+  assert.deepEqual(vLines("h"), [[45, 30]]);
+  assert.deepEqual(vLines("g"), [[45, 30], [69, 15]]);
+  assert.deepEqual(vLines("j"), [[45, 15]]);
+});
+
+test("helper rows show the status word from 240 px and main rows from 200 px", async () => {
+  tree(["t1"], [["h", "t1", { status: "blocked" }]]);
+  const { render, cx } = await mount(SIDE);
+  const shown = (id, word) => [rowKids(id).some((k) => k.calls.border_dashed), rowKids(id).some((k) => k.calls.child?.[0] === word)];
+  const check = (label, main, helper) => {
+    render();
+    assert.deepEqual(shown("t1", "SBY"), [main, main], `main at ${label}`);
+    assert.deepEqual(shown("h", "BLK"), [helper, helper], `helper at ${label}`);
+    assert.ok(mock.svgs.some((p) => p.endsWith("status-idle.svg")) && mock.svgs.some((p) => p.endsWith("status-orders.svg")), `mark lost at ${label}`);
+  };
+  check("unknown width", true, true);
+  for (const [width, main, helper] of [[240, true, true], [239, true, false], [200, true, false], [199, false, false]]) {
+    mock.onSize({ width }, cx);
+    check(`${width} px`, main, helper);
+  }
 });

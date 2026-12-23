@@ -12,9 +12,9 @@ This folder is the complete design. Build from it; don't redesign it. If herdr's
 | `tokens.json` | Every colour, font, size, effect and status mapping as data. Source of truth for values. |
 | `cogitator.css` | Framework-agnostic reference CSS built from the tokens: surfaces, sidebar, rail, tabs, status classes, cursor blink, alert box. Port it to whatever herdr uses. |
 | `fonts/` | Cinzel 500/600, Share Tech Mono 400, JetBrains Mono 400/600 as woff2, with their SIL OFL 1.1 licences. Bundle locally; don't load from Google at runtime. |
-| `icons/glyph/` | 34 glyphs, 24×24: 16 Class icons, Holy Terra, Sacred Mars and Markers I to XVI. Chrome draws them at 22 px (spaces, agents, rail) or 16 px (tabs). |
+| `icons/glyph/` | 50 glyphs, 24×24: 16 Class icons, Holy Terra, Sacred Mars, Markers I to XVI and their 16 outline versions. Chrome draws them at 22 px (spaces, agents, rail) or 16 px (tabs). |
 | `icons/CREDITS.md` | Source, author and terms of the icon sheet. |
-| `icon-build/` | The tool that makes the glyphs and the layout preview. Read `icon-build/README.md`. |
+| `icon-build/` | The tools that make the glyphs and the layout preview. Read `icon-build/README.md`. |
 | `icons/ui/` | Status glyphs, rail corner marks, alert triangle, plus, chevrons, cog mark, ornament rule. Stroke or fill `currentColor`. |
 | `reference/png/` | @2x screenshots of each board, rendered in Chrome. What it should look like. |
 | `reference/html/` | Standalone HTML for each board (fonts load from `../../fonts`). Open in a browser; read the markup for exact styles. |
@@ -82,6 +82,7 @@ See `reference/png/02-wide-sidebar.png`. From top to bottom:
    - A 1 px tree line at x = 21 links the agent to its space, with a horizontal tick at mid-row; on the last agent the vertical line stops at mid-row.
    - Then the Marker (22 px), tinted with the status tone, the name, a dotted leader (`#3f6d46`), and the status glyph + word.
    - The selected agent gets the `selected` fill plus four 5 px accent corner brackets.
+   - **Helper row** (an agent started by the agent above it with `hc run`): the same row with an outline Marker. It is indented 24 px per level (58, then 82), with its tree line 24 px further right per level (x = 45, then 69). Levels deeper than two use the second level. A level's vertical line runs on while a later row of that level follows. The leader and the status word show only from 240 px, not 200 px; the status glyph always shows.
 6. **Alert box:** only while at least one agent is blocked. Amber 1 px border, triangle + "AWAITING ORDERS", and a body line naming the agent, space and tab (`TAB 2 · BUILD`; `TAB 2` for a tab with no name of its own). If several are blocked, list them or count them. It sits just above the footer.
 7. A double rule.
 8. **Footer (36 px):** "2 WORKING · 1 ORDERS" (the ORDERS part in amber) and a collapse-to-rail button.
@@ -90,10 +91,10 @@ See `reference/png/02-wide-sidebar.png`. From top to bottom:
 See `03-rail.png`.
 
 - **Header (52 px):** a cog button that expands back to the wide sidebar.
-- **Per space:** the space icon in a 32 px cell, then that space's agents in 44×30 cells, each Marker centred at 22 px.
+- **Per space:** the space icon in a 32 px cell, then that space's agents in 44×30 cells, each Marker centred at 22 px. A helper is a cell of the same size under its parent, with an outline Marker.
 - **Corner marks:** placed at (31, 1) with a 1 px `chrome` halo behind them.
 - **Separators:** a small ornament rule between spaces.
-- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB 2 · TAB NAME" (`TAB 2` alone for a tab with no name of its own; the alert box names the tab the same way), and is framed with 4 px amber corner brackets when the agent is blocked.
+- **Hover card:** appears to the right of the cell, in `raised` with a 1 px border and an arrow pointing at the cell. It shows name + status, then "SPACE · TAB 2 · TAB NAME" (`TAB 2` alone for a tab with no name of its own; the alert box names the tab the same way), and is framed with 4 px amber corner brackets when the agent is blocked. A helper's card also names its parent ("HELPER OF NAME"), and a helper row in the wide sidebar has the same card.
 
 ### Tab bar (30 px, across the top of the work area)
 See `04-tab-bar.png`.
@@ -116,6 +117,7 @@ See `01-full-window.png`.
 - **Class icons (16):** style C. A dim disc (40% tint) with a full-tint rim and symbols, a 0.8 px carved line around the symbols, and everything outside the disc knocked out.
 - **Holy Terra and Sacred Mars:** style B, a hollow disc with a ring and the emblem.
 - **Markers I to XVI:** a solid hexagon with the numeral cut out.
+- **Outline Markers (`markerN-outline`):** for helpers. The same hexagon as a thin border with a transparent middle, and the numeral solid. Numerals VIII, XIII, XIV and XVI are narrowed so they do not crowd the border.
 
 **How the files work.**
 - Each SVG is a luminance mask (white = solid, black = carved, grey = partial tint) over a `rect` filled with `currentColor`, in a 24×24 view box.
@@ -130,16 +132,16 @@ See `01-full-window.png`.
 **The set.**
 - **Class:** forgeworld, sororitas, hiveworld, warworld, deathworld, feral, civilised, hubfortress, feudal, cardinal, research, admechknight, shrine, imperialknight, necrontombworld, hellforge.
 - **Home folders:** holyterra, sacredmars.
-- **Markers:** marker1 to marker16. Position 17 and above has no glyph: the number is drawn as text in the same cell, in the UI font (11 px in tabs).
+- **Markers:** marker1 to marker16, and marker1-outline to marker16-outline. Position 17 and above has no glyph: the number is drawn as text in the same cell, in the UI font (11 px in tabs).
 
 **Assigning icons.**
 - A space takes one of the 16 Class icons, in a least-used rotation. The choice is saved per space. Old saved agent choices are ignored and dropped the next time the choices are saved.
 - A local space whose first terminal is in the home folder shows Holy Terra. If it is in `<home>/github` it shows Sacred Mars. The first terminal is the first terminal pane of the tab with the lowest position. The match is exact. It is worked out on every render and never saved. A space on another machine always uses the rotation.
-- An agent shows the Marker of its tab's position, tinted with its status tone (amber when blocked). An unknown position leaves the cell empty.
+- An agent shows the Marker of its tab's position, tinted with its status tone (amber when blocked). A helper shows the outline version; without a pane of its own it takes its parent's tab position. An unknown position leaves the cell empty.
 
 ## Accessibility
 
-- Rows, rail cells and tabs are real buttons or links. Give each an accessible name so the status is spoken and not only coloured: agents "name, status, tab N" (with ", focused" when focused), tabs "N, Name, status". The alert box uses `role="status"`.
+- Rows, rail cells and tabs are real buttons or links. Give each an accessible name so the status is spoken and not only coloured: agents "name, status, tab N" (with ", focused" when focused), helpers "name, status, helper of parent, tab N", tabs "N, Name, status". The alert box uses `role="status"`.
 - Icon-only buttons (+, collapse, expand) need labels.
 - Decorative glyphs, rules and brackets are hidden from assistive tech.
 

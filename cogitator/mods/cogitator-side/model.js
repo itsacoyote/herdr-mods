@@ -1,7 +1,8 @@
 import { markerOf } from "./marker.js";
 import { statusOf } from "./status.js";
-import { NAME_MAX, agentName } from "./name.js";
+import { NAME_MAX, agentName, cleanTitle } from "./name.js";
 import { cleanName } from "./text.js";
+import { placeAgents } from "./helpers.js";
 
 export const NARROW_PX = 160;
 
@@ -19,40 +20,93 @@ export function homeIcon(space, panes, home) {
   return folder === `${base === "/" ? "" : base}/github` ? "sacredmars" : null;
 }
 
-export function sidebarTree(spaces, agents) {
+const helperName = (terminal) =>
+  cleanName(terminal.name, NAME_MAX) ?? cleanName(terminal.template, NAME_MAX) ?? cleanTitle(terminal.program?.name, NAME_MAX) ?? "agent";
+
+// Unlisted helpers only have the core's words, which statusOf would turn into idle.
+const helperStatus = (raw) => statusOf(raw === "error" ? "blocked" : raw === "done" ? "idle" : raw);
+
+function ownRow({ agent, terminal, pane }, tabsById) {
+  const item = agent ?? pane;
+  const tab = tabsById.get(item.tab);
+  const index = tab?.index ?? agent?.tab_index;
+  const numeral = markerOf(index);
+  return {
+    address: agent?.address ?? terminal.address,
+    name: agentName(item, tab),
+    status: agent ? statusOf(agent.status) : helperStatus(terminal.status),
+    focused: Boolean(item.focused),
+    tab: item.tab,
+    tabName: cleanName(tab?.name ?? agent?.tab_name, NAME_MAX) ?? "",
+    tabNamed: typeof tab?.named === "boolean" ? tab.named : null,
+    numeral,
+    position: numeral ? index : null,
+  };
+}
+
+// A helper with no pane has no tab of its own, so it shows the one of the row it hangs under.
+const panelessRow = ({ terminal }, { tab, tabName, tabNamed, numeral, position }) => ({
+  address: terminal.address,
+  name: helperName(terminal),
+  status: helperStatus(terminal.status),
+  focused: false,
+  tab,
+  tabName,
+  tabNamed,
+  numeral,
+  position,
+});
+
+export function sidebarTree(spaces, agents, terminals = [], panes = []) {
   const tabsById = new Map(spaces.flatMap((space) => (space.tabs ?? []).map((tab) => [tab.id, tab])));
-  return spaces.map((space) => ({
-    space: {
-      id: space.id,
-      name: cleanName(space.name, NAME_MAX) ?? "",
-      machine: cleanName(space.machine, NAME_MAX),
-      active: Boolean(space.active),
-      status: statusOf(space.status),
-    },
-    agents: agents
-      .filter((agent) => agent.space === space.id)
-      .map((agent) => {
-        const tab = tabsById.get(agent.tab);
-        const index = tab?.index ?? agent.tab_index;
-        const numeral = markerOf(index);
-        return {
-          address: agent.address,
-          name: agentName(agent, tab),
-          status: statusOf(agent.status),
-          focused: Boolean(agent.focused),
-          tab: agent.tab,
-          tabName: cleanName(tab?.name ?? agent.tab_name, NAME_MAX) ?? "",
-          tabNamed: typeof tab?.named === "boolean" ? tab.named : null,
-          numeral,
-          position: numeral ? index : null,
-        };
-      }),
-  }));
+  const placed = placeAgents(spaces, agents, terminals, panes);
+  return spaces.map((space) => {
+    const byAddress = new Map();
+    const rows = placed.get(space.id).map((entry) => {
+      const parent = byAddress.get(entry.parent);
+      const row = {
+        ...(entry.agent || entry.pane ? ownRow(entry, tabsById) : panelessRow(entry, parent)),
+        helper: parent ? { depth: entry.depth, parent: parent.name, pane: Boolean(entry.pane) } : null,
+        listed: Boolean(entry.agent),
+      };
+      byAddress.set(row.address, row);
+      return row;
+    });
+    return {
+      space: {
+        id: space.id,
+        name: cleanName(space.name, NAME_MAX) ?? "",
+        machine: cleanName(space.machine, NAME_MAX),
+        active: Boolean(space.active),
+        status: statusOf(space.status),
+      },
+      agents: rows,
+    };
+  });
 }
 
 const allAgents = (tree) => tree.flatMap((node) => node.agents);
 
-export const agentOrder = (tree) => allAgents(tree).map((agent) => agent.address);
+// setAgentOrder only knows the addresses agents() reports.
+export const agentOrder = (tree) =>
+  allAgents(tree)
+    .filter((agent) => agent.listed)
+    .map((agent) => agent.address);
+
+// For each row, whether the tree line at each level up to its own continues below it.
+export function treeStems(rows) {
+  const open = [false, false, false];
+  return [...rows]
+    .reverse()
+    .map((row) => {
+      const level = row.helper?.depth ?? 0;
+      const stems = open.slice(0, level + 1);
+      open[level] = true;
+      open.fill(false, level + 1);
+      return stems;
+    })
+    .reverse();
+}
 
 export function counts(tree) {
   const agents = allAgents(tree);

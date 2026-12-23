@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, machines, panes, home, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
-import { sidebarTree, agentOrder, pad2, alerts, tabRef, counts, isNarrow, NARROW_PX, homeIcon } from "./model.js";
+import { spaces, agents, terminals, machines, panes, home, theme, checking, run, setAgentOrder, layout, settings } from "herdr";
+import { sidebarTree, agentOrder, treeStems, pad2, alerts, tabRef, counts, isNarrow, NARROW_PX, homeIcon } from "./model.js";
 import { NAME_MAX } from "./name.js";
 import { shout } from "./text.js";
 import { ROSTER, parseSaved, assignIcons, pruneIcons } from "./assign.js";
@@ -16,6 +16,7 @@ const SIDEBAR_ID = "sidebar";
 const AGENT_ROW_H = 30;
 const AGENT_INDENT = 34;
 const TREE_X = 21;
+const TREE_STEP = 24;
 const TREE_MID = AGENT_ROW_H / 2;
 const ELBOW_W = 8;
 const BRACKET = 5;
@@ -45,6 +46,8 @@ const RAIL_HALO_INSET = 3;
 const ORNAMENT_W = 40;
 const ORNAMENT_H = 7;
 const LEADER_MIN_PX = 200;
+// Higher than the main rows' limit: the indent takes the room from the name.
+const HELPER_LEADER_MIN_PX = 240;
 const WIDE_DEFAULT_PX = 240;
 const WIDE_MAX_PX = 1200;
 
@@ -68,6 +71,8 @@ const sidebarPx = () => {
 const isolate = (text) => `\u2068${text}\u2069`;
 const caps = (text) => shout(text, NAME_MAX);
 const tooltipOf = (...fields) => fields.map(isolate).join(" · ");
+// A helper without a pane has nothing to focus.
+const clickCommand = (a) => (a.helper && !a.helper.pane ? "terminal.peek" : "agent.focus");
 
 // Groups are joined by " · "; without a position the name joins the "TAB" group.
 const fixedWord = (text) => ({ text, fixed: true });
@@ -113,12 +118,12 @@ export default class CogitatorSide extends View {
     const t = theme();
     const spaceList = spaces();
     const agentList = agents();
-    const tree = sidebarTree(spaceList, agentList);
+    const livePanes = panes();
+    const tree = sidebarTree(spaceList, agentList, terminals(), livePanes);
     const saved = this.syncIcons(tree, spaceList);
     setAgentOrder(agentOrder(tree));
 
     const rawSpaces = new Map(spaceList.map((s) => [s.id, s]));
-    const livePanes = panes();
     const homeFolder = home();
     const world = (id) => svg(`${GLYPH}${homeIcon(rawSpaces.get(id), livePanes, homeFolder) ?? ROSTER.worlds[saved.worlds[id]]}.svg`);
 
@@ -127,11 +132,13 @@ export default class CogitatorSide extends View {
     // aria_selected is documented for list options, not buttons, so the state is also spoken in the label.
     const spaceLabel = (space, members) => `${space.name}, ${agentCount(members.length)}${space.active ? ", active" : ""}`;
     const agentLabel = (a) =>
-      `${a.name}, ${STATUS[a.status].word.toLowerCase()}${a.position ? `, tab ${a.position}` : ""}${a.focused ? ", focused" : ""}`;
+      `${a.name}, ${STATUS[a.status].word.toLowerCase()}${a.helper ? `, helper of ${a.helper.parent}` : ""}${a.position ? `, tab ${a.position}` : ""}${a.focused ? ", focused" : ""}`;
+
+    const agentTooltip = (a, spaceName) =>
+      tooltipOf(caps(a.name), STATUS[a.status].word, ...(a.helper ? [`HELPER OF ${caps(a.helper.parent)}`] : []), caps(spaceName), ...tabWords(tabRef(a.position, a.tabName, a.tabNamed)));
 
     const measured = this.currentWidth();
     const narrow = measured != null && isNarrow(measured);
-    const compact = measured != null && measured < LEADER_MIN_PX;
     const hoverRaised = (el) => el.hover((s) => s.bg(t.raised));
 
     const small = (el, color) => el.flex_none().text_size(10).text_color(color);
@@ -185,9 +192,9 @@ export default class CogitatorSide extends View {
 
     const emptyCell = (size) => div().size(size).flex_none();
 
-    const markerCell = (numeral, color, size) => {
+    const markerCell = (numeral, color, size, outline) => {
       if (!numeral) return emptyCell(size);
-      if (numeral.file) return svg(`${GLYPH}${numeral.file}.svg`).size(size).flex_none().text_color(color);
+      if (numeral.file) return svg(`${GLYPH}${numeral.file}${outline ? "-outline" : ""}.svg`).size(size).flex_none().text_color(color);
       return div().size(size).flex_none().flex().items_center().justify_center().overflow_hidden()
         .text_size(MARKER_TEXT).text_color(color).child(numeral.text);
     };
@@ -195,7 +202,11 @@ export default class CogitatorSide extends View {
     const glyphCell = (glyph) =>
       h_flex().w(GLYPH_CELL_W).h(GLYPH_CELL_H).flex_none().items_center().justify_center().child(glyph);
 
-    const agentRow = (a, last) => {
+    const agentRow = (a, stems, spaceName) => {
+      const depth = a.helper?.depth ?? 0;
+      const compact = measured != null && measured < (depth ? HELPER_LEADER_MIN_PX : LEADER_MIN_PX);
+      const treeX = (level) => TREE_X + level * TREE_STEP;
+      const treeLine = (level, height) => div().absolute().left(treeX(level)).top(0).w(1).h(height).bg(t.border);
       const status = STATUS[a.status];
       const iconColor = tone(status.iconTone, t);
       const mark = glyphCell(
@@ -203,14 +214,17 @@ export default class CogitatorSide extends View {
           ? blink(div(), div()).text_color(t.accent)
           : svg(`${UI}${status.icon}`).w(status.size[0]).h(status.size[1]).flex_none().text_color(iconColor),
       );
-      return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT).pr(12).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+      return pressable(h_flex().relative().h(AGENT_ROW_H).pl(AGENT_INDENT + depth * TREE_STEP).pr(12).gap(8).items_center().flex_none(), `agent:${a.address}`, agentLabel(a), () => run(clickCommand(a), { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected))
         .when(!a.focused, hoverRaised)
-        .child(div().absolute().left(TREE_X).top(0).w(1).h(last ? TREE_MID : AGENT_ROW_H).bg(t.border))
-        .child(div().absolute().left(TREE_X).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
+        // A deep helper's name can be cut to almost nothing in a narrow wide sidebar.
+        .when(a.helper !== null, (el) => el.tooltip(agentTooltip(a, spaceName)))
+        .children(stems.slice(0, depth).flatMap((open, level) => (open ? [treeLine(level, AGENT_ROW_H)] : [])))
+        .child(treeLine(depth, stems[depth] ? AGENT_ROW_H : TREE_MID))
+        .child(div().absolute().left(treeX(depth)).top(TREE_MID).w(ELBOW_W).h(1).bg(t.border))
         .when(a.focused, (el) => el.children(brackets()))
-        .child(markerCell(a.numeral, iconColor, 22))
+        .child(markerCell(a.numeral, iconColor, 22, a.helper !== null))
         .child(div().min_w(0).truncate().text_size(NAME_TEXT).text_color(tone(status.nameTone, t)).child(caps(a.name)))
         .when(!compact, (el) => el.child(div().flex_1().min_w(8).h(1).border_t_1().border_dashed().border_color(TONES.leader)))
         .when(compact, (el) => el.child(div().flex_1()))
@@ -280,12 +294,12 @@ export default class CogitatorSide extends View {
     const railAgent = (a, spaceName) => {
       const color = tone(STATUS[a.status].iconTone, t);
       const mark = railMark(a.status, color);
-      return pressable(h_flex().relative().w_full().h(RAIL_AGENT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run("agent.focus", { terminal: a.address }))
+      return pressable(h_flex().relative().w_full().h(RAIL_AGENT_H).flex_none().items_center().justify_center(), `agent:${a.address}`, agentLabel(a), () => run(clickCommand(a), { terminal: a.address }))
         .aria_selected(a.focused)
         .when(a.focused, (el) => el.bg(t.selected).children(brackets()))
         .when(!a.focused, hoverRaised)
-        .tooltip(tooltipOf(caps(a.name), STATUS[a.status].word, caps(spaceName), ...tabWords(tabRef(a.position, a.tabName, a.tabNamed))))
-        .child(markerCell(a.numeral, color, RAIL_GLYPH))
+        .tooltip(agentTooltip(a, spaceName))
+        .child(markerCell(a.numeral, color, RAIL_GLYPH, a.helper !== null))
         .when(mark !== null, (el) => el.child(mark));
     };
 
@@ -312,7 +326,10 @@ export default class CogitatorSide extends View {
 
     const wide = () => {
       const rows = tree.length
-        ? tree.flatMap((node) => [spaceRow(node), ...node.agents.map((a, i) => agentRow(a, i === node.agents.length - 1))])
+        ? tree.flatMap((node) => {
+          const stems = treeStems(node.agents);
+          return [spaceRow(node), ...node.agents.map((a, i) => agentRow(a, stems[i], node.space.name))];
+        })
         : [div().p(8).text_color(t.dim).child("NO SIGNAL")];
       const blockedList = alerts(tree);
       return v_flex().size_full().overflow_hidden().text_color(t.foreground).text_size(13)

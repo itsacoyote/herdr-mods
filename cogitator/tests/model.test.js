@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { STATUS, TONES, BLINK_RAIL, amber, blink, statusOf, tone } from "../mods/cogitator-side/status.js";
 import { cleanName, shout } from "../mods/cogitator-side/text.js";
 import { agentName, cleanTitle } from "../mods/cogitator-side/name.js";
-import { agentOrder, alerts, counts, homeIcon, isNarrow, pad2, sidebarTree, tabRef } from "../mods/cogitator-side/model.js";
+import { agentOrder, alerts, counts, homeIcon, isNarrow, pad2, sidebarTree, tabRef, treeStems } from "../mods/cogitator-side/model.js";
 
 const theme = { foreground: "#9fe8a0", accent: "#7ef07a", muted: "#7fbd83", dim: "#70a874", blocked: "#e8a93a" };
 
@@ -86,21 +86,16 @@ test("sidebarTree keeps spaces() order and puts each agent under its space with 
     {
       space: { id: "s2", name: "beta", machine: null, active: true, status: "working" },
       agents: [
-        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null },
-        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null },
+        { address: "a2", name: "deploy", status: "working", focused: true, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null, helper: null, listed: true },
+        { address: "a3", name: "deploy", status: "idle", focused: false, tab: "t9", tabName: "deploy", tabNamed: true, numeral: null, position: null, helper: null, listed: true },
       ],
     },
     {
       space: { id: "s1", name: "alpha", machine: null, active: false, status: "idle" },
-      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2", tabNamed: false, numeral: null, position: null }],
+      agents: [{ address: "a1", name: "one", status: "idle", focused: false, tab: "t1", tabName: "2", tabNamed: false, numeral: null, position: null, helper: null, listed: true }],
     },
   ]);
   assert.deepEqual(sidebarTree([], agents), []);
-});
-
-test("a kept helper agent appears as a normal row in its space", () => {
-  const tree = sidebarTree([space()], [agent({ address: "a1", title: "lead" }), agent({ address: "a1/h1", title: "helper" })]);
-  assert.deepEqual(tree[0].agents.map((a) => [a.address, a.name]), [["a1", "lead"], ["a1/h1", "helper"]]);
 });
 
 test("sidebarTree carries the machine name of a remote space", () => {
@@ -339,4 +334,194 @@ test("agentName returns the given fallback when there is no usable title or prog
   assert.equal(agentName(bare, tab(), null), null);
   assert.equal(agentName(bare, tab(), "tab"), "tab");
   assert.equal(agentName(bare, tab()), "agent");
+});
+
+const term = (address, parent = null, over = {}) => ({
+  address, parent, state: "live", status: "working", name: address, template: null, program: { key: "claude", name: "Claude Code", agent: true }, ...over,
+});
+const build = (address, parent) => term(address, parent, { status: null, program: { key: "program", name: "make", agent: false } });
+const tree1 = (agents, terminals, panes = [], spaces = [space()]) => sidebarTree(spaces, agents, terminals, panes)[0].agents;
+const shape = (rows) => rows.map((r) => [r.address, r.helper?.depth ?? 0]);
+const twoSpaces = [space(), space({ id: "s2", tabs: [tab({ id: "t2" })] })];
+
+test("a pane-less helper is placed directly under its parent, before the next agent", () => {
+  const rows = tree1([agent({ title: "lead" }), agent({ address: "a2" })], [term("a1"), term("h1", "a1"), term("a2")]);
+  assert.deepEqual(shape(rows), [["a1", 0], ["h1", 1], ["a2", 0]]);
+  assert.deepEqual(rows[1].helper, { depth: 1, parent: "lead", pane: false });
+  assert.equal(rows[1].listed, false);
+  assert.equal(rows[1].status, "working");
+  assert.equal(rows[0].helper, null);
+});
+
+test("a build or server child gets no row", () => {
+  assert.deepEqual(shape(tree1([agent()], [term("a1"), build("b", "a1")])), [["a1", 0]]);
+});
+
+test("an agent started by a build attaches to the nearest agent above it", () => {
+  const rows = tree1([agent()], [term("a1"), build("b", "a1"), term("h", "b")]);
+  assert.deepEqual(shape(rows), [["a1", 0], ["h", 1]]);
+});
+
+test("an agent that has not reported a status yet is a helper when its program is an agent", () => {
+  const rows = tree1([agent()], [term("a1"), term("h", "a1", { status: undefined })]);
+  assert.deepEqual(shape(rows), [["a1", 0], ["h", 1]]);
+  assert.equal(rows[1].status, "idle");
+});
+
+test("a child that reports any agent status is a helper, whatever its program", () => {
+  const program = { key: "program", name: "node", agent: false };
+  for (const status of ["working", "blocked", "idle", "done", "error"]) {
+    assert.deepEqual(shape(tree1([agent()], [term("a1"), term("h", "a1", { status, program })])), [["a1", 0], ["h", 1]], status);
+  }
+});
+
+test("a finished helper gets no row", () => {
+  assert.deepEqual(shape(tree1([agent()], [term("a1"), term("h", "a1", { state: "exited" })])), [["a1", 0]]);
+});
+
+test("a helper whose parent has no row is not shown", () => {
+  const terminals = [build("b"), term("h", "b"), term("o", "gone"), term("x", "y"), term("y", "x")];
+  assert.deepEqual(shape(tree1([agent()], terminals)), [["a1", 0]]);
+});
+
+test("a finished middle terminal still links a helper to the agent above it", () => {
+  const rows = tree1([agent()], [term("a1"), term("m", "a1", { state: "exited" }), term("h", "m")]);
+  assert.deepEqual(shape(rows), [["a1", 0], ["h", 1]]);
+});
+
+test("a kept helper in its parent's space is listed once, under its parent", () => {
+  const rows = tree1(
+    [agent({ address: "h" }), agent({ title: "lead" })],
+    [term("a1"), term("h", "a1")],
+    [pane({ terminal: "h" })],
+  );
+  assert.deepEqual(shape(rows), [["a1", 0], ["h", 1]]);
+  assert.deepEqual(rows[1].helper, { depth: 1, parent: "lead", pane: true });
+  assert.equal(rows[1].listed, true);
+});
+
+test("a kept helper in another space is a normal row there", () => {
+  const tree = sidebarTree(
+    twoSpaces,
+    [agent(), agent({ address: "h", space: "s2", tab: "t2" }), agent({ address: "z", space: "s2", tab: "t2" })],
+    [term("a1"), term("h", "a1"), term("sub", "h")],
+    [pane({ terminal: "h", tab: "t2" })],
+  );
+  assert.deepEqual(shape(tree[0].agents), [["a1", 0]]);
+  assert.deepEqual(shape(tree[1].agents), [["h", 0], ["sub", 1], ["z", 0]]);
+  assert.equal(tree[1].agents[0].helper, null);
+});
+
+test("an unreported kept helper in another space is not shown and its helpers attach above it", () => {
+  const tree = sidebarTree(twoSpaces, [agent()], [term("a1"), term("k", "a1"), term("sub", "k")], [pane({ terminal: "k", tab: "t2" })]);
+  assert.deepEqual(shape(tree[0].agents), [["a1", 0], ["sub", 1]]);
+  assert.deepEqual(tree[1].agents, []);
+});
+
+test("a terminal that is its own parent, and two agents that are each other's parent, all keep their rows and their pane-less helpers", () => {
+  const rows = tree1(
+    [agent({ address: "self" }), agent({ address: "x" }), agent({ address: "y" })],
+    [term("self", "self"), term("x", "y"), term("y", "x"), term("hs", "self"), term("hx", "x"), term("hy", "y")],
+  );
+  assert.deepEqual(rows.map((r) => r.address).sort(), ["hs", "hx", "hy", "self", "x", "y"]);
+  assert.deepEqual(shape(rows), [["self", 0], ["hs", 1], ["x", 0], ["y", 1], ["hy", 2], ["hx", 1]]);
+});
+
+test("a kept helper that has not reported a status uses its own tab, is marked as having a pane, and is left out of agentOrder", () => {
+  const spaces = [space({ tabs: [tab({ id: "t1", index: 1 }), tab({ id: "t2", index: 2, name: "probe", named: true })] })];
+  const tree = sidebarTree(spaces, [agent()], [term("a1"), term("k", "a1")], [pane({ terminal: "k", tab: "t2", focused: true })]);
+  const row = tree[0].agents[1];
+  assert.deepEqual(
+    [row.tab, row.tabName, row.tabNamed, row.position, row.focused, row.listed, row.helper.pane],
+    ["t2", "probe", true, 2, true, false, true],
+  );
+  assert.deepEqual(agentOrder(tree), ["a1"]);
+});
+
+test("a kept helper that only panes() lists takes its status from terminals()", () => {
+  const status = (raw) => tree1([agent()], [term("a1"), term("k", "a1", { status: raw })], [pane({ terminal: "k" })])[1].status;
+  assert.deepEqual(["error", "blocked", "working"].map(status), ["blocked", "blocked", "working"]);
+});
+
+test("siblings follow terminals() order, kept and pane-less mixed", () => {
+  const rows = tree1(
+    [agent(), agent({ address: "k" })],
+    [term("a1"), term("p1", "a1"), term("k", "a1"), term("p2", "a1")],
+    [pane({ terminal: "k" })],
+  );
+  assert.deepEqual(rows.map((r) => r.address), ["a1", "p1", "k", "p2"]);
+});
+
+test("a kept helper is named like its tab, also when only panes() lists it", () => {
+  const spaces = [space({ tabs: [tab({ id: "t1", name: "build", named: true })] })];
+  const panes = [pane({ terminal: "k" }), pane({ terminal: "u" })];
+  const rows = tree1([agent(), agent({ address: "k" })], [term("a1"), term("k", "a1"), term("u", "a1")], panes, spaces);
+  assert.deepEqual(rows.slice(1).map((r) => r.name), ["build", "build"]);
+  const unnamed = tree1([agent()], [term("a1"), term("u", "a1")], [pane({ terminal: "u", title: "Probe it" })]);
+  assert.equal(unnamed[1].name, "Probe it");
+});
+
+test("a helper's error is blocked and its done is idle; a kept helper keeps done", () => {
+  const rows = tree1(
+    [agent(), agent({ address: "k", status: "done" })],
+    [term("a1"), term("e", "a1", { status: "error" }), term("d", "a1", { status: "done" }), term("k", "a1", { status: "error" })],
+    [pane({ terminal: "k" })],
+  );
+  assert.deepEqual(rows.map((r) => r.status), ["idle", "blocked", "idle", "done"]);
+});
+
+test("a helper is named by name, then template, then program, and an invisible name falls through", () => {
+  const name = (over) => tree1([agent()], [term("a1"), term("h", "a1", over)])[1].name;
+  assert.equal(name({ name: "probe", template: "reviewer" }), "probe");
+  assert.equal(name({ name: "\u200B", template: "reviewer" }), "reviewer");
+  assert.equal(name({ name: 7, template: "\u3164" }), "Claude Code");
+  assert.equal(name({ name: undefined, program: undefined }), "agent");
+  assert.equal(name({ name: undefined, program: { key: "x", name: "my\u202Etool" } }), "mytool");
+  assert.equal(name({ name: "a\u202Eb" + "x".repeat(100) }), "ab" + "x".repeat(38));
+});
+
+test("a helper inherits its parent's tab, name and position", () => {
+  const spaces = [space({ tabs: [tab({ id: "t1", index: 3, name: "work", named: true })] })];
+  const [parent, helper] = tree1([agent({ focused: true })], [term("a1"), term("h", "a1")], [], spaces);
+  for (const key of ["tab", "tabName", "tabNamed", "numeral", "position"]) assert.deepEqual(helper[key], parent[key], key);
+  assert.equal(helper.focused, false);
+});
+
+test("helpers deeper than two levels are stored as depth 2", () => {
+  const rows = tree1([agent()], [term("a1"), term("h1", "a1"), term("h2", "h1"), term("h3", "h2")]);
+  assert.deepEqual(shape(rows), [["a1", 0], ["h1", 1], ["h2", 2], ["h3", 2]]);
+  assert.equal(rows[3].helper.parent, "h2");
+});
+
+test("a remote helper matches its parent by the exact prefixed address", () => {
+  const spaces = [space({ machine: "box" })];
+  const rows = tree1([agent({ address: "box/a1" })], [term("box/h", "box/a1"), term("box/o", "a1")], [], spaces);
+  assert.deepEqual(rows.map((r) => r.address), ["box/a1", "box/h"]);
+});
+
+test("missing or malformed terminal entries are ignored", () => {
+  const rows = tree1([agent()], [null, 3, {}, { address: 5 }, term(5, "a1"), term("h", 7), term("h2", "a1")]);
+  assert.deepEqual(shape(rows), [["a1", 0], ["h2", 1]]);
+});
+
+test("agentOrder lists only addresses that agents() reports", () => {
+  const tree = sidebarTree([space()], [agent(), agent({ address: "a2" })], [term("a1"), term("h", "a1")]);
+  assert.deepEqual(agentOrder(tree), ["a1", "a2"]);
+});
+
+test("counts and alerts include helpers", () => {
+  const tree = sidebarTree([space()], [agent()], [term("a1"), term("w", "a1"), term("b", "a1", { status: "blocked" })]);
+  assert.deepEqual(counts(tree), { working: 1, orders: 1 });
+  assert.deepEqual(alerts(tree).map((a) => a.name), ["b"]);
+});
+
+test("treeStems continues a parent's line past its helpers only when another agent follows", () => {
+  const row = (depth) => ({ helper: depth ? { depth } : null });
+  assert.deepEqual(treeStems([0, 1, 1, 0].map(row)), [[true], [true, true], [true, false], [false]]);
+  assert.deepEqual(treeStems([0, 1].map(row)), [[false], [false, false]]);
+  assert.deepEqual(treeStems([0, 1, 0, 1].map(row)), [[true], [true, false], [false], [false, false]]);
+  assert.deepEqual(treeStems([0, 1, 2, 2, 1].map(row)), [
+    [false], [false, true], [false, true, true], [false, true, false], [false, false],
+  ]);
+  assert.deepEqual(treeStems([]), []);
 });
