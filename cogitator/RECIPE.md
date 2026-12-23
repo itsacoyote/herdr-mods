@@ -69,6 +69,7 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
   - No scanlines and no glow.
 - **`herdr-app check` does not run clicks.** A passing check does not prove that the rail, collapse or tab clicks work. Try them in the window.
 - **Some helpers are not shown.** When no agent above a helper is still in the list, for example because the agent that started it has ended or quit to its shell, the helper has no row, even when it is blocked.
+- **Keep uses the space you are looking at.** Herdr's pop-up puts a kept helper in the shown space, not in its parent's space. To keep a helper under its parent, select the parent's space before you click Keep. In any other space it becomes a normal row there.
 - **A helper at a startup question** (login or trust) may show `SBY` and not amber.
 - **Narrow sidebar.** Near 160px the name of a second-level helper is almost fully cut. Its tooltip has the full name.
 - **Live checks are done by a person.** Tests cover the pure files, the views with a stand-in for Herdr and static rules. They do not open Herdr.
@@ -91,6 +92,6 @@ A Herdr layout with a dark green "cogitator" terminal look from Warhammer 40,000
    6. A `PROBE` row is under that agent in the wide sidebar, and an outline Marker cell is under it in the rail.
    7. When it asks its question, it is amber and is listed in `AWAITING ORDERS`.
    8. A click on it opens the pop-up.
-   9. Keep it as a tab from the pop-up. A click on its row then goes to its tab, also right after the helper starts.
+   9. With the parent's space selected, keep it as a tab from the pop-up. It stays under its parent. A click on its row then goes to its tab, also right after the helper starts.
    10. `hc kill probe`, and the row disappears.
 9. `node --test tests/` passes
